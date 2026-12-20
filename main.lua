@@ -1,20 +1,61 @@
 -- main.lua — точка входа (запускать через loadstring в экзекуторе, например Xeno)
 
--- ВАЖНО: замени BASE на реальный адрес, где лежат твои .lua файлы (raw GitHub и т.п.)
-local BASE = "https://raw.githubusercontent.com/USER/REPO/main/"
+-- Репозиторий с модулями
+local REPO   = "walhityouset/MyScript"
+local BRANCH = "main"
+
+-- Токен нужен ТОЛЬКО для приватного репозитория.
+-- Создай fine-grained PAT: GitHub -> Settings -> Developer settings ->
+-- Personal access tokens -> Fine-grained tokens -> Generate new token:
+--   Repository access: Only select repositories -> walhityouset/MyScript
+--   Permissions -> Repository permissions -> Contents: Read-only
+-- Для публичного репозитория оставь TOKEN = "".
+local TOKEN  = ""
+
+local RAW_BASE = ("https://raw.githubusercontent.com/%s/%s/"):format(REPO, BRANCH)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
--- Загрузка модуля по имени: качает BASE/<name>.lua и выполняет
+-- HTTP GET с поддержкой приватного репозитория (заголовок Authorization)
+local function httpGet(url)
+    local headers = {["User-Agent"] = "MyScript"}
+    if TOKEN ~= "" then headers["Authorization"] = "Bearer " .. TOKEN end
+
+    -- 1) request() — Xeno, Delta, Krnl, Synapse и т.п.
+    local requestFn = (syn and syn.request) or (http and http.request) or request or http_request
+    if type(requestFn) == "function" then
+        local ok, res = pcall(requestFn, {Url = url, Method = "GET", Headers = headers})
+        if ok and type(res) == "table" and res.StatusCode == 200 and type(res.Body) == "string" then
+            return res.Body
+        end
+    end
+
+    -- 2) запасной вариант: game:HttpGet (публичный репозиторий или экзекутор с поддержкой headers)
+    local ok, body = pcall(function()
+        if TOKEN ~= "" then
+            return game:HttpGet(url, headers)
+        end
+        return game:HttpGet(url)
+    end)
+    if ok and type(body) == "string" and not body:find("404: Not Found", 1, true) then
+        return body
+    end
+    return nil
+end
+
+-- Загрузка модуля по имени: качает <name>.lua из репозитория и выполняет
 local function loadModule(name)
     local ok, res = pcall(function()
-        local src = game:HttpGet(BASE .. name .. ".lua")
-        if type(src) ~= "string" or #src == 0 then return nil end
+        local src = httpGet(RAW_BASE .. name .. ".lua")
+        if type(src) ~= "string" then
+            error("не удалось скачать " .. name .. ".lua (репозиторий приватный? укажи TOKEN)", 0)
+        end
+        if #src == 0 then return nil end -- пустой необязательный модуль
         local fn, err = loadstring(src, name)
-        if not fn then error(err) end
+        if not fn then error("loadstring: " .. tostring(err), 0) end
         return fn()
     end)
     if not ok then
