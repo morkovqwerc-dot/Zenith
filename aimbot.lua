@@ -1,0 +1,86 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local Camera = Workspace.CurrentCamera
+local LP = Players.LocalPlayer
+
+local Aimbot = { Conn = nil, Circle = nil, Target = nil, Holding = false, Toggled = false }
+
+local function getClosestTarget(cfg)
+    local closest = nil
+    local shortest = cfg.FOV
+    local center = Camera.ViewportSize / 2
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP then
+            local char = player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if char and hum and hum.Health > 0 then
+                if not (cfg.TeamCheck and player.Team == LP.Team) then
+                    local part = char:FindFirstChild(cfg.TargetPart)
+                    if part then
+                        local sp, on = Camera:WorldToViewportPoint(part.Position)
+                        if on and sp.Z > 0 then
+                            local dist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                            if dist < shortest then shortest = dist; closest = player end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+local function aimAt(target, cfg)
+    if not target then return end
+    local char = target.Character
+    local part = char and char:FindFirstChild(cfg.TargetPart)
+    if not part then return end
+    local partPos = part.Position
+    if cfg.Prediction > 0 then
+        local vel = part.AssemblyLinearVelocity or Vector3.zero
+        partPos = partPos + vel * cfg.Prediction
+    end
+    local desired = CFrame.new(Camera.CFrame.Position, partPos)
+    if cfg.Smoothness >= 1 then
+        Camera.CFrame = desired
+    else
+        Camera.CFrame = Camera.CFrame:Lerp(desired, cfg.Smoothness)
+    end
+end
+
+function Aimbot.start(cfg)
+    if Aimbot.Conn then return end
+    Aimbot.Circle = Drawing.new("Circle")
+    Aimbot.Circle.Color = Color3.fromRGB(255, 255, 255)
+    Aimbot.Circle.Thickness = 1
+    Aimbot.Circle.Transparency = 0.5
+    Aimbot.Circle.NumSides = 60
+    Aimbot.Circle.Radius = cfg.FOV
+    Aimbot.Circle.Filled = false
+    Aimbot.Circle.Visible = false
+    RunService:BindToRenderStep("AimBotRender", Enum.RenderPriority.Camera.Value + 1, function()
+        if not cfg.Enabled then
+            if Aimbot.Circle then Aimbot.Circle.Visible = false end
+            Aimbot.Target = nil
+            return
+        end
+        if Aimbot.Circle then
+            Aimbot.Circle.Position = Camera.ViewportSize / 2
+            Aimbot.Circle.Radius = cfg.FOV
+            Aimbot.Circle.Visible = cfg.ShowFOV and (Aimbot.Holding or Aimbot.Toggled)
+        end
+        if Aimbot.Holding or Aimbot.Toggled then
+            Aimbot.Target = getClosestTarget(cfg)
+            if Aimbot.Target then aimAt(Aimbot.Target, cfg) end
+        else Aimbot.Target = nil end
+    end)
+end
+
+function Aimbot.stop()
+    pcall(function() RunService:UnbindFromRenderStep("AimBotRender") end)
+    if Aimbot.Circle then pcall(function() Aimbot.Circle:Remove() end); Aimbot.Circle = nil end
+    Aimbot.Target = nil; Aimbot.Holding = false; Aimbot.Toggled = false
+end
+
+return Aimbot
