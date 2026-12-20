@@ -1,13 +1,13 @@
 -- main.lua — точка входа (запускать через loadstring в экзекуторе, например Xeno)
 
 -- Репозиторий с модулями
-local REPO   = "walhityouset/MyScript"
+local REPO   = "walhityouset/Zenith"
 local BRANCH = "main"
 
 -- Токен нужен ТОЛЬКО для приватного репозитория.
 -- Создай fine-grained PAT: GitHub -> Settings -> Developer settings ->
 -- Personal access tokens -> Fine-grained tokens -> Generate new token:
---   Repository access: Only select repositories -> walhityouset/MyScript
+--   Repository access: Only select repositories -> walhityouset/Zenith
 --   Permissions -> Repository permissions -> Contents: Read-only
 -- Для публичного репозитория оставь TOKEN = "".
 local TOKEN  = ""
@@ -21,7 +21,7 @@ local LP = Players.LocalPlayer
 
 -- HTTP GET с поддержкой приватного репозитория (заголовок Authorization)
 local function httpGet(url)
-    local headers = {["User-Agent"] = "MyScript"}
+    local headers = {["User-Agent"] = "Zenith"}
     if TOKEN ~= "" then headers["Authorization"] = "Bearer " .. TOKEN end
 
     -- 1) request() — Xeno, Delta, Krnl, Synapse и т.п.
@@ -59,7 +59,7 @@ local function loadModule(name)
         return fn()
     end)
     if not ok then
-        warn(("[MyScript] Ошибка загрузки %s: %s"):format(name, tostring(res)))
+        warn(("[Zenith] Ошибка загрузки %s: %s"):format(name, tostring(res)))
         return nil
     end
     return res
@@ -180,7 +180,7 @@ end)
 
 -- Отдаём наружу для UI/консоли (необязательно)
 getgenv = getgenv or function() return _G end
-getgenv().MyScript = {
+getgenv().Zenith = {
     Config = Config,
     ESP = ESP,
     Aimbot = Aimbot,
