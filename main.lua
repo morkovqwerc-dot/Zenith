@@ -1,14 +1,10 @@
--- main.lua — точка входа (запускать через loadstring в экзекуторе, например Xeno)
+-- Zenith main.lua — точка входа (запускать через loadstring в экзекуторе, например Xeno)
 
 -- Репозиторий с модулями
 local REPO   = "walhityouset/Zenith"
 local BRANCH = "main"
 
--- Токен нужен ТОЛЬКО для приватного репозитория.
--- Создай fine-grained PAT: GitHub -> Settings -> Developer settings ->
--- Personal access tokens -> Fine-grained tokens -> Generate new token:
---   Repository access: Only select repositories -> walhityouset/Zenith
---   Permissions -> Repository permissions -> Contents: Read-only
+-- Токен нужен ТОЛЬКО для приватного репозитория (fine-grained PAT, Contents: Read-only).
 -- Для публичного репозитория оставь TOKEN = "".
 local TOKEN  = ""
 
@@ -18,6 +14,25 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
+
+local function getGenv()
+    if typeof(getgenv) == "function" then
+        local ok, g = pcall(getgenv)
+        if ok and type(g) == "table" then return g end
+    end
+    return _G
+end
+local GENV = getGenv()
+
+-- Если Zenith уже запущен — выгружаем предыдущий экземпляр.
+-- Так скрипт можно просто запустить второй раз, без перезахода в игру.
+do
+    local old = GENV.Zenith
+    if type(old) == "table" and type(old.Unload) == "function" then
+        pcall(old.Unload)
+    end
+    GENV.Zenith = nil
+end
 
 -- HTTP GET с поддержкой приватного репозитория (заголовок Authorization)
 local function httpGet(url)
@@ -33,7 +48,7 @@ local function httpGet(url)
         end
     end
 
-    -- 2) запасной вариант: game:HttpGet (публичный репозиторий или экзекутор с поддержкой headers)
+    -- 2) запасной вариант: game:HttpGet
     local ok, body = pcall(function()
         if TOKEN ~= "" then
             return game:HttpGet(url, headers)
@@ -71,24 +86,57 @@ local Utils  = assert(loadModule("utils"),  "utils.lua не загружен")
 local ESP    = assert(loadModule("esp"),    "esp.lua не загружен")
 local Aimbot = assert(loadModule("aimbot"), "aimbot.lua не загружен")
 
--- Необязательные модули (пока могут быть пустыми — тогда просто nil)
+-- Необязательные модули
 local Misc     = loadModule("misc")
 local Movement = loadModule("movement")
 local UI       = loadModule("ui")
 
 ------------------------------------------------------------------------------
+-- Состояние / выгрузка
+------------------------------------------------------------------------------
+local connections = {}
+local unloaded = false
+
+local function connect(signal, fn)
+    local c = signal:Connect(fn)
+    table.insert(connections, c)
+    return c
+end
+
+local unload
+unload = function()
+    if unloaded then return end
+    unloaded = true
+
+    for _, c in ipairs(connections) do
+        pcall(function() c:Disconnect() end)
+    end
+    connections = {}
+
+    pcall(function() Aimbot.stop() end)
+    pcall(function() ESP.clear(Config.ESP) end)
+    if UI and UI.Destroy then pcall(UI.Destroy) end
+
+    if GENV.Zenith and GENV.Zenith.Unload == unload then
+        GENV.Zenith = nil
+    end
+end
+
+------------------------------------------------------------------------------
 -- ESP
 ------------------------------------------------------------------------------
 local function applyESP()
+    if unloaded then return end
     ESP.rebuild(Config.ESP)
     ESP.refreshHighlight(Config.ESP)
+    if UI and UI.Refresh then UI.Refresh() end
 end
 
 local function hookPlayer(player)
     if player == LP then return end
-    player.CharacterAdded:Connect(function()
+    connect(player.CharacterAdded, function()
         task.wait(0.1) -- ждём, пока персонаж прогрузится
-        if Config.ESP.Enabled then
+        if not unloaded and Config.ESP.Enabled then
             ESP.create(player, Config.ESP)
             ESP.applyHighlight(player, Config.ESP)
         end
@@ -96,9 +144,9 @@ local function hookPlayer(player)
 end
 
 for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
-Players.PlayerAdded:Connect(hookPlayer)
+connect(Players.PlayerAdded, hookPlayer)
 
-Players.PlayerRemoving:Connect(function(p)
+connect(Players.PlayerRemoving, function(p)
     ESP.remove(p)
     local h = ESP.Highlights[p]
     if h then
@@ -107,8 +155,8 @@ Players.PlayerRemoving:Connect(function(p)
     end
 end)
 
-RunService.RenderStepped:Connect(function()
-    if Config.ESP.Enabled then ESP.render(Config.ESP) end
+connect(RunService.RenderStepped, function()
+    if not unloaded and Config.ESP.Enabled then ESP.render(Config.ESP) end
 end)
 
 applyESP()
@@ -117,6 +165,34 @@ applyESP()
 -- Aimbot
 ------------------------------------------------------------------------------
 Aimbot.start(Config.Aim)
+
+local function onAimChanged()
+    if not Config.Aim.Enabled then
+        Aimbot.Holding = false
+        Aimbot.Toggled = false
+    end
+    if Config.Aim.Activation ~= "Toggle" and not Aimbot.Holding then
+        Aimbot.Toggled = false
+    end
+    if UI and UI.Refresh then UI.Refresh() end
+end
+
+------------------------------------------------------------------------------
+-- Меню
+------------------------------------------------------------------------------
+if UI and UI.init then
+    local ok, err = pcall(UI.init, {
+        Config       = Config,
+        Version      = Config.Version,
+        ToggleKey    = Utils.keyName(Config.Binds.ToggleUI),
+        onESPChanged = applyESP,
+        onAimChanged = onAimChanged,
+        onUnload     = unload,
+    })
+    if not ok then
+        warn("[Zenith] Ошибка запуска UI: " .. tostring(err))
+    end
+end
 
 ------------------------------------------------------------------------------
 -- Бинды
@@ -131,10 +207,7 @@ local bindActions = {
     end,
     Aimbot = function()
         Config.Aim.Enabled = not Config.Aim.Enabled
-        if not Config.Aim.Enabled then
-            Aimbot.Holding = false
-            Aimbot.Toggled = false
-        end
+        onAimChanged()
     end,
 }
 
@@ -150,11 +223,12 @@ for name, field in pairs(extrasMap) do
     bindActions[name] = function()
         Config.Extras[field] = not Config.Extras[field]
         if Movement and Movement.refresh then Movement.refresh(Config.Extras) end
+        if UI and UI.Refresh then UI.Refresh() end
     end
 end
 
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then return end
+connect(UserInputService.InputBegan, function(input, gameProcessed)
+    if gameProcessed or unloaded then return end
 
     for name, b in pairs(Config.Binds) do
         if name ~= "AimbotActivation" and Utils.isBindHit(input, b) then
@@ -172,18 +246,22 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
     end
 end)
 
-UserInputService.InputEnded:Connect(function(input)
+connect(UserInputService.InputEnded, function(input)
+    if unloaded then return end
     if Config.Aim.Activation ~= "Toggle" and Utils.isBindHit(input, Config.Binds.AimbotActivation) then
         Aimbot.Holding = false
     end
 end)
 
--- Отдаём наружу для UI/консоли (необязательно)
-getgenv = getgenv or function() return _G end
-getgenv().Zenith = {
-    Config = Config,
-    ESP = ESP,
-    Aimbot = Aimbot,
-    Utils = Utils,
+------------------------------------------------------------------------------
+-- Наружу (UI / консоль / повторный запуск)
+------------------------------------------------------------------------------
+GENV.Zenith = {
+    Config   = Config,
+    ESP      = ESP,
+    Aimbot   = Aimbot,
+    Utils    = Utils,
+    UI       = UI,
     applyESP = applyESP,
+    Unload   = unload,
 }

@@ -75,12 +75,14 @@ function Aimbot.start(cfg)
             if Aimbot.Target then aimAt(Aimbot.Target, cfg) end
         else Aimbot.Target = nil end
     end)
+    Aimbot.Conn = true
 end
 
 function Aimbot.stop()
     pcall(function() RunService:UnbindFromRenderStep("AimBotRender") end)
     if Aimbot.Circle then pcall(function() Aimbot.Circle:Remove() end); Aimbot.Circle = nil end
     Aimbot.Target = nil; Aimbot.Holding = false; Aimbot.Toggled = false
+    Aimbot.Conn = nil
 end
 
 return Aimbot
