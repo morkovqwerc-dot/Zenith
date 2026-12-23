@@ -185,6 +185,7 @@ if UI and UI.init then
         Config       = Config,
         Version      = Config.Version,
         ToggleKey    = Utils.keyName(Config.Binds.ToggleUI),
+        httpGet      = httpGet,
         onESPChanged = applyESP,
         onAimChanged = onAimChanged,
         onUnload     = unload,
