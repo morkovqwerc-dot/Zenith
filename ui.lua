@@ -515,6 +515,9 @@ function UI.init(ctx)
             if ctx.onUnload then task.defer(ctx.onUnload) end
         end,
     })
+
+    -- Показать первую вкладку сразу при запуске (WindUI сам не выбирает её)
+    pcall(function() Window:SelectTab(1) end)
 end
 
 function UI.SetTheme(key)
@@ -531,8 +534,11 @@ end
 
 function UI.Refresh()
     for _, t in ipairs(UI.Toggles) do
-        -- false — без вызова Callback, true — мгновенно, без анимации
-        pcall(function() t.el:Set(t.get() and true or false, false, true) end)
+        local val = t.get() and true or false
+        if t.el.Value ~= val then
+            -- false — без вызова Callback, true — мгновенно, без анимации
+            pcall(function() t.el:Set(val, false, true) end)
+        end
     end
 end
 

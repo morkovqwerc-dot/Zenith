@@ -15,8 +15,7 @@ end
 
 function Utils.keyName(b)
     if not b or not b.key then return "KeyBind" end
-    if b.isKb then return tostring(b.key):gsub("Enum.KeyCode.", "") end
-    return tostring(b.key):gsub("Enum.UserInputType.", "")
+    return tostring(b.key):match("([^%.]+)$") or "KeyBind"
 end
 
 function Utils.isBindHit(input, b)

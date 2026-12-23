@@ -311,7 +311,7 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
     if d.skel then
         local bones = char:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
         local skelColor = cfg.SkelColor or Color3.fromRGB(255, 255, 255)
-        for i = 1, #d.skel do
+        for i = 1, SKEL_SLOTS do
             local ln = d.skel[i]
             local pair = bones[i]
             local a = pair and char:FindFirstChild(pair[1])

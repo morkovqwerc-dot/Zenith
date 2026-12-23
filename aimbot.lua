@@ -22,7 +22,7 @@ local function getClosestTarget(cfg, cam)
             local char = player.Character
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             if char and hum and hum.Health > 0 then
-                if not (cfg.TeamCheck and player.Team == LP.Team) then
+                if not (cfg.TeamCheck and LP.Team ~= nil and player.Team == LP.Team) then
                     local part = char:FindFirstChild(cfg.TargetPart)
                     if part then
                         local sp, on = cam:WorldToViewportPoint(part.Position)
@@ -58,14 +58,20 @@ end
 
 function Aimbot.start(cfg)
     if Aimbot.Conn then return end
-    Aimbot.Circle = Drawing.new("Circle")
-    Aimbot.Circle.Color = Color3.fromRGB(255, 255, 255)
-    Aimbot.Circle.Thickness = 1
-    Aimbot.Circle.Transparency = 0.5
-    Aimbot.Circle.NumSides = 60
-    Aimbot.Circle.Radius = cfg.FOV
-    Aimbot.Circle.Filled = false
-    Aimbot.Circle.Visible = false
+    pcall(function() RunService:UnbindFromRenderStep("AimBotRender") end)
+
+    local okDraw, circle = pcall(function() return Drawing.new("Circle") end)
+    if okDraw and circle then
+        Aimbot.Circle = circle
+        circle.Color = Color3.fromRGB(255, 255, 255)
+        circle.Thickness = 1
+        circle.Transparency = 0.5
+        circle.NumSides = 60
+        circle.Radius = cfg.FOV
+        circle.Filled = false
+        circle.Visible = false
+    end
+
     RunService:BindToRenderStep("AimBotRender", Enum.RenderPriority.Camera.Value + 1, function()
         local cam = Workspace.CurrentCamera
         if not cfg.Enabled or not cam then

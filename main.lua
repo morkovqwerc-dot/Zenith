@@ -134,12 +134,24 @@ end
 
 local function hookPlayer(player)
     if player == LP then return end
+
+    local function attach()
+        if unloaded or not Config.ESP.Enabled then return end
+        ESP.create(player, Config.ESP)
+        ESP.applyHighlight(player, Config.ESP)
+    end
+
+    -- Игрок мог зайти с уже загруженным персонажем
+    if player.Character then
+        task.spawn(function()
+            task.wait(0.1)
+            attach()
+        end)
+    end
+
     connect(player.CharacterAdded, function()
         task.wait(0.1) -- ждём, пока персонаж прогрузится
-        if not unloaded and Config.ESP.Enabled then
-            ESP.create(player, Config.ESP)
-            ESP.applyHighlight(player, Config.ESP)
-        end
+        attach()
     end)
 end
 
@@ -164,7 +176,7 @@ applyESP()
 ------------------------------------------------------------------------------
 -- Aimbot
 ------------------------------------------------------------------------------
-Aimbot.start(Config.Aim)
+pcall(Aimbot.start, Config.Aim)
 
 local function onAimChanged()
     if not Config.Aim.Enabled then
