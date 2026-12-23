@@ -1,7 +1,7 @@
 -- Zenith main.lua — точка входа (запускать через loadstring в экзекуторе, например Xeno)
 
 -- Репозиторий с модулями
-local REPO   = "walhityouset/Zenith"
+local REPO   = "morkovqwerc-dot/Zenith"
 local BRANCH = "main"
 
 -- Токен нужен ТОЛЬКО для приватного репозитория (fine-grained PAT, Contents: Read-only).
