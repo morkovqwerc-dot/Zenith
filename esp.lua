@@ -1,96 +1,70 @@
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
-local Camera = Workspace.CurrentCamera
 local LP = Players.LocalPlayer
 
-local ESP = { Drawings = {}, Highlights = {}, Connections = {} }
+local ESP = { Drawings = {}, Highlights = {} }
+
+--------------------------------------------------------------------------------
+-- Безопасная работа с Drawing
+-- В разных экзекьюторах Drawing может быть userdata или таблицей,
+-- а метод удаления называться Remove / Destroy / Delete (или отсутствовать).
+--------------------------------------------------------------------------------
+
+local function isDrawing(o)
+    local t = type(o)
+    if t == "userdata" then return true end
+    if t ~= "table" then return false end
+    local ok, res = pcall(function()
+        return type(o.Remove) == "function"
+            or type(o.Destroy) == "function"
+            or type(o.Visible) == "boolean"
+    end)
+    return ok and res
+end
+
+local function destroyDrawing(o)
+    if o == nil then return end
+    if type(o) == "table" and not isDrawing(o) then
+        for _, child in pairs(o) do destroyDrawing(child) end
+        return
+    end
+    if not isDrawing(o) then return end
+    -- Сначала прячем: даже если у экзекьютора нет метода удаления,
+    -- объект не останется висеть на экране.
+    pcall(function() o.Visible = false end)
+    pcall(function() o:Remove() end)
+    pcall(function() o:Destroy() end)
+    pcall(function() o:Delete() end)
+end
+
+local function hideAll(d)
+    for _, o in pairs(d) do
+        if isDrawing(o) then
+            pcall(function() o.Visible = false end)
+        elseif type(o) == "table" then
+            for _, b in pairs(o) do
+                if isDrawing(b) then pcall(function() b.Visible = false end) end
+            end
+        end
+    end
+end
 
 local function draw(class, props)
-    local d = Drawing.new(class)
-    for k,v in pairs(props) do d[k] = v end
+    local ok, d = pcall(Drawing.new, class)
+    if not ok or d == nil then return nil end
+    for k, v in pairs(props or {}) do
+        pcall(function() d[k] = v end)
+    end
     return d
 end
 
-function ESP.create(player, cfg)
-    if player == LP or ESP.Drawings[player] then return end
-    local data = {bones = {}}
-    if cfg.Box then data.box = draw("Square", {Color=cfg.BoxColor, Thickness=1, Filled=false, Transparency=cfg.Transparency, Visible=false}) end
-    if cfg.CornerBox then
-        data.corners = {}
-        for i = 1, 4 do data.corners[i] = draw("Square", {Color=cfg.BoxColor, Thickness=2, Filled=false, Transparency=cfg.Transparency, Visible=false}) end
-    end
-    if cfg.Fill then data.fill = draw("Square", {Color=cfg.BoxColor, Thickness=1, Filled=true, Transparency=0.7, Visible=false}) end
-    if cfg.Name then data.name = draw("Text", {Color=Color3.fromRGB(255,255,255), Size=cfg.TextSize, Center=true, Outline=true, OutlineColor=Color3.new(), Transparency=cfg.Transparency, Visible=false, Font=2}) end
-    if cfg.Health then
-        data.healthBg = draw("Square", {Color=Color3.new(), Thickness=1, Filled=true, Transparency=0.5, Visible=false})
-        data.health = draw("Square", {Color=Color3.fromRGB(60,220,90), Thickness=1, Filled=true, Transparency=0.3, Visible=false})
-    end
-    if cfg.Distance then data.dist = draw("Text", {Color=Color3.fromRGB(200,200,200), Size=12, Center=true, Outline=true, OutlineColor=Color3.new(), Transparency=cfg.Transparency, Visible=false, Font=2}) end
-    if cfg.Tracer then data.tracer = draw("Line", {Color=Color3.fromRGB(255,255,255), Thickness=1, Transparency=cfg.Transparency, Visible=false}) end
-    if cfg.HeadCircle then data.head = draw("Circle", {Color=cfg.BoxColor, Thickness=1, Transparency=cfg.Transparency, NumSides=24, Filled=false, Visible=false}) end
-    ESP.Drawings[player] = data
-end
+--------------------------------------------------------------------------------
+-- Создание / удаление объектов под текущие настройки
+--------------------------------------------------------------------------------
 
-function ESP.remove(player)
-    local d = ESP.Drawings[player]
-    if not d then return end
-    for k,o in pairs(d) do
-        if type(o) == "table" then
-            for _,b in pairs(o) do pcall(function() b:Remove() end) end
-        else
-            pcall(function() o:Remove() end)
-        end
-    end
-    ESP.Drawings[player] = nil
-end
+local SKEL_SLOTS = 14
 
-function ESP.clear(cfg)
-    for p in pairs(ESP.Drawings) do ESP.remove(p) end
-    for p, h in pairs(ESP.Highlights) do
-        pcall(function() h:Destroy() end)
-    end
-    ESP.Highlights = {}
-end
-
-function ESP.rebuild(cfg)
-    ESP.clear(cfg)
-    if cfg.Enabled then
-        for _, p in ipairs(Players:GetPlayers()) do ESP.create(p, cfg) end
-    end
-end
-
-function ESP.applyHighlight(player, cfg)
-    local char = player.Character
-    if not char then return end
-    local h = ESP.Highlights[player]
-    if cfg.Chams and cfg.Enabled then
-        if not h then
-            h = Instance.new("Highlight")
-            h.FillColor = cfg.BoxColor
-            h.OutlineColor = cfg.BoxColor
-            h.FillTransparency = 0.5
-            h.OutlineTransparency = 0
-            h.Adornee = char
-            h.Parent = char
-            ESP.Highlights[player] = h
-        end
-    elseif h then
-        h:Destroy()
-        ESP.Highlights[player] = nil
-    end
-end
-
-function ESP.refreshHighlight(cfg)
-    for p, h in pairs(ESP.Highlights) do
-        if not cfg.Chams or not cfg.Enabled then h:Destroy(); ESP.Highlights[p] = nil end
-    end
-    if cfg.Enabled and cfg.Chams then
-        for _, p in ipairs(Players:GetPlayers()) do ESP.applyHighlight(p, cfg) end
-    end
-end
-
-local BONES = {
+local BONES_R15 = {
     {"Head","UpperTorso"},{"UpperTorso","LowerTorso"},
     {"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},
     {"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},
@@ -98,19 +72,116 @@ local BONES = {
     {"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"},
 }
 
-local function getCorners(char)
-    local root = char:FindFirstChild("HumanoidRootPart")
-    if not root then return nil end
+local BONES_R6 = {
+    {"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},
+    {"Torso","Left Leg"},{"Torso","Right Leg"},
+}
+
+-- cfg.Transparency: 1 — плотно, 0.3 — едва заметно.
+-- Drawing.Transparency наоборот: 0 — видно, 1 — прозрачно.
+local function alphaOf(cfg)
+    return 1 - math.clamp(cfg.Transparency or 1, 0, 1)
+end
+
+local function syncPlayer(player, cfg, char)
+    local d = ESP.Drawings[player]
+    if not d then
+        d = {}
+        ESP.Drawings[player] = d
+    end
+
+    local col = cfg.BoxColor or Color3.fromRGB(255, 255, 255)
+
+    if cfg.Box then
+        if not d.box then d.box = draw("Square", {Thickness = 1, Filled = false}) end
+    elseif d.box then destroyDrawing(d.box); d.box = nil end
+
+    if cfg.Fill then
+        if not d.fill then d.fill = draw("Square", {Thickness = 1, Filled = true}) end
+    elseif d.fill then destroyDrawing(d.fill); d.fill = nil end
+
+    if cfg.CornerBox then
+        if not d.corners then
+            local arr = {}
+            for i = 1, 8 do arr[i] = draw("Line", {Thickness = 2}) end
+            d.corners = arr
+        end
+    elseif d.corners then destroyDrawing(d.corners); d.corners = nil end
+
+    if cfg.Name then
+        if not d.name then
+            d.name = draw("Text", {
+                Color = Color3.fromRGB(255, 255, 255),
+                Center = true, Outline = true, OutlineColor = Color3.new(), Font = 2,
+            })
+        end
+    elseif d.name then destroyDrawing(d.name); d.name = nil end
+
+    if cfg.Health then
+        if not d.healthBg then
+            d.healthBg = draw("Square", {Color = Color3.new(), Thickness = 1, Filled = true, Transparency = 0.5})
+        end
+        if not d.health then
+            d.health = draw("Square", {Color = Color3.fromRGB(60, 220, 90), Thickness = 1, Filled = true, Transparency = 0.3})
+        end
+    else
+        if d.healthBg then destroyDrawing(d.healthBg); d.healthBg = nil end
+        if d.health then destroyDrawing(d.health); d.health = nil end
+    end
+
+    if cfg.Distance then
+        if not d.dist then
+            d.dist = draw("Text", {
+                Color = Color3.fromRGB(210, 210, 215), Size = 12,
+                Center = true, Outline = true, OutlineColor = Color3.new(), Font = 2,
+            })
+        end
+    elseif d.dist then destroyDrawing(d.dist); d.dist = nil end
+
+    if cfg.Tracer then
+        if not d.tracer then
+            d.tracer = draw("Line", {Color = Color3.fromRGB(255, 255, 255), Thickness = 1})
+        end
+    elseif d.tracer then destroyDrawing(d.tracer); d.tracer = nil end
+
+    if cfg.HeadCircle then
+        if not d.head then
+            d.head = draw("Circle", {Thickness = 1, NumSides = 24, Filled = false})
+        end
+    elseif d.head then destroyDrawing(d.head); d.head = nil end
+
+    if cfg.Skeleton then
+        if not d.skel then
+            local arr = {}
+            for i = 1, SKEL_SLOTS do arr[i] = draw("Line", {Thickness = 1}) end
+            d.skel = arr
+        end
+    elseif d.skel then destroyDrawing(d.skel); d.skel = nil end
+
+    if not d.box and not d.fill and not d.corners and not d.name
+        and not d.healthBg and not d.health and not d.dist
+        and not d.tracer and not d.head and not d.skel then
+        ESP.Drawings[player] = nil
+        return nil
+    end
+
+    return d, alphaOf(cfg), col
+end
+
+--------------------------------------------------------------------------------
+-- Отрисовка
+--------------------------------------------------------------------------------
+
+local function getCorners(root, cam)
     local pos = root.Position
-    local size = Vector3.new(3, 5.5, 3)
     local corners = {}
-    for x = -0.5, 0.5, 1 do
-        for y = -0.5, 0.5, 1 do
-            for z = -0.5, 0.5, 1 do
-                local wp = pos + Vector3.new(size.X * x, size.Y * y, size.Z * z)
-                local sp, on = Camera:WorldToViewportPoint(wp)
+    for xi = -1, 1, 2 do
+        for yi = -1, 1, 2 do
+            for zi = -1, 1, 2 do
+                local wp = pos + Vector3.new(1.5 * xi, 2.75 * yi, 1.5 * zi)
+                local sp, on = cam:WorldToViewportPoint(wp)
                 if on and sp.Z > 0 then
-                    table.insert(corners, Vector2.new(sp.X, sp.Y))
+                    corners[#corners + 1] = Vector2.new(sp.X, sp.Y)
                 end
             end
         end
@@ -118,59 +189,287 @@ local function getCorners(char)
     return corners
 end
 
-function ESP.render(cfg)
-    if not cfg.Enabled then return end
+local function setLine(ln, x1, y1, x2, y2, col, tr)
+    if not ln then return end
+    ln.From = Vector2.new(x1, y1)
+    ln.To = Vector2.new(x2, y2)
+    ln.Color = col
+    ln.Transparency = tr
+    ln.Visible = true
+end
+
+local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corners)
+    local minX, minY = math.huge, math.huge
+    local maxX, maxY = -math.huge, -math.huge
+    for _, c in ipairs(corners) do
+        if c.X < minX then minX = c.X end
+        if c.Y < minY then minY = c.Y end
+        if c.X > maxX then maxX = c.X end
+        if c.Y > maxY then maxY = c.Y end
+    end
+
+    local w, h = maxX - minX, maxY - minY
+    if w < 2 or h < 2 then
+        hideAll(d)
+        return
+    end
+    local px, py = minX, minY
+
+    if d.box then
+        local b = d.box
+        b.Size = Vector2.new(w, h)
+        b.Position = Vector2.new(px, py)
+        b.Color = col
+        b.Transparency = tr
+        b.Visible = true
+    end
+
+    if d.fill then
+        local f = d.fill
+        f.Size = Vector2.new(w, h)
+        f.Position = Vector2.new(px, py)
+        f.Color = col
+        f.Transparency = math.clamp(1 - (cfg.Transparency or 1) * 0.4, 0.2, 0.9)
+        f.Visible = true
+    end
+
+    if d.corners then
+        local L = math.clamp(math.min(w, h) * 0.2, 6, 28)
+        local cs = d.corners
+        setLine(cs[1], px, py, px + L, py, col, tr)
+        setLine(cs[2], px, py, px, py + L, col, tr)
+        setLine(cs[3], px + w, py, px + w - L, py, col, tr)
+        setLine(cs[4], px + w, py, px + w, py + L, col, tr)
+        setLine(cs[5], px, py + h, px + L, py + h, col, tr)
+        setLine(cs[6], px, py + h, px, py + h - L, col, tr)
+        setLine(cs[7], px + w, py + h, px + w - L, py + h, col, tr)
+        setLine(cs[8], px + w, py + h, px + w, py + h - L, col, tr)
+    end
+
+    if d.name then
+        local textSize = cfg.TextSize or 14
+        local n = d.name
+        n.Text = player.Name
+        n.Size = textSize
+        n.Position = Vector2.new(px + w / 2, py - textSize - 2)
+        n.Transparency = tr
+        n.Visible = true
+    end
+
+    if d.health and d.healthBg then
+        local ratio = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+        local bg, bar = d.healthBg, d.health
+        bg.Size = Vector2.new(5, h)
+        bg.Position = Vector2.new(px - 8, py)
+        bg.Visible = true
+        bar.Size = Vector2.new(3, h * ratio)
+        bar.Position = Vector2.new(px - 7, py + h * (1 - ratio))
+        bar.Visible = true
+    end
+
+    if d.dist then
+        local distM = (root.Position - cam.CFrame.Position).Magnitude
+        local dt = d.dist
+        dt.Text = tostring(math.floor(distM + 0.5)) .. "m"
+        dt.Position = Vector2.new(px + w / 2, py + h + 2)
+        dt.Transparency = tr
+        dt.Visible = true
+    end
+
+    if d.tracer then
+        local vp = cam.ViewportSize
+        local t = d.tracer
+        t.From = Vector2.new(vp.X / 2, vp.Y / 2)
+        t.To = Vector2.new(px + w / 2, py + h / 2)
+        t.Transparency = tr
+        t.Visible = true
+    end
+
+    if d.head then
+        local head = char:FindFirstChild("Head")
+        if head then
+            local hp, on = cam:WorldToViewportPoint(head.Position)
+            if on and hp.Z > 0 then
+                local tp, onTop = cam:WorldToViewportPoint(head.Position + Vector3.new(0, (head.Size.Y or 1) * 0.5, 0))
+                local radius = 10
+                if onTop and tp.Z > 0 then
+                    radius = (Vector2.new(tp.X, tp.Y) - Vector2.new(hp.X, hp.Y)).Magnitude
+                end
+                d.head.Position = Vector2.new(hp.X, hp.Y)
+                d.head.Radius = math.clamp(radius, 4, 150)
+                d.head.Color = col
+                d.head.Transparency = tr
+                d.head.Visible = true
+            else
+                d.head.Visible = false
+            end
+        else
+            d.head.Visible = false
+        end
+    end
+
+    if d.skel then
+        local bones = char:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
+        local skelColor = cfg.SkelColor or Color3.fromRGB(255, 255, 255)
+        for i = 1, #d.skel do
+            local ln = d.skel[i]
+            local pair = bones[i]
+            local a = pair and char:FindFirstChild(pair[1])
+            local b = pair and char:FindFirstChild(pair[2])
+            if ln then
+                if a and b then
+                    local p1, on1 = cam:WorldToViewportPoint(a.Position)
+                    local p2, on2 = cam:WorldToViewportPoint(b.Position)
+                    if on1 and on2 and p1.Z > 0 and p2.Z > 0 then
+                        ln.From = Vector2.new(p1.X, p1.Y)
+                        ln.To = Vector2.new(p2.X, p2.Y)
+                        ln.Color = skelColor
+                        ln.Transparency = tr
+                        ln.Visible = true
+                    else
+                        ln.Visible = false
+                    end
+                else
+                    ln.Visible = false
+                end
+            end
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Публичный API
+--------------------------------------------------------------------------------
+
+function ESP.create(player, cfg)
+    if player == LP or not cfg or not cfg.Enabled then return end
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not hum or hum.Health <= 0 then return end
+    syncPlayer(player, cfg, char)
+end
+
+function ESP.remove(player)
+    local d = ESP.Drawings[player]
+    if not d then return end
+    ESP.Drawings[player] = nil
+    for _, o in pairs(d) do destroyDrawing(o) end
+end
+
+function ESP.clear(cfg)
+    local list = {}
+    for p in pairs(ESP.Drawings) do list[#list + 1] = p end
+    for _, p in ipairs(list) do ESP.remove(p) end
+    ESP.Drawings = {}
+
+    local hlist = {}
+    for p in pairs(ESP.Highlights) do hlist[#hlist + 1] = p end
+    for _, p in ipairs(hlist) do
+        local h = ESP.Highlights[p]
+        ESP.Highlights[p] = nil
+        if h then pcall(function() h:Destroy() end) end
+    end
+    ESP.Highlights = {}
+end
+
+function ESP.rebuild(cfg)
+    if not cfg.Enabled then
+        ESP.clear(cfg)
+        return
+    end
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
-            local data = ESP.Drawings[player]
             local char = player.Character
             local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not data or not char or not hum or hum.Health <= 0 then
-                if data then
-                    for k,o in pairs(data) do
-                        if type(o) == "table" then for _,b in pairs(o) do b.Visible = false end
-                        else o.Visible = false end
-                    end
-                end
-            else
-                local corners = getCorners(char)
-                if corners and #corners >= 4 then
-                    local minX, minY = math.huge, math.huge
-                    local maxX, maxY = -math.huge, -math.huge
-                    for _, c in ipairs(corners) do
-                        minX = math.min(minX, c.X); minY = math.min(minY, c.Y)
-                        maxX = math.max(maxX, c.X); maxY = math.max(maxY, c.Y)
-                    end
-                    local w, h = maxX - minX, maxY - minY
-                    local px, py = minX, minY
+            if char and hum and hum.Health > 0 then
+                syncPlayer(player, cfg, char)
+            elseif ESP.Drawings[player] then
+                ESP.remove(player)
+            end
+        end
+    end
+end
 
-                    if data.box then
-                        data.box.Size = Vector2.new(w, h); data.box.Position = Vector2.new(px, py)
-                        data.box.Color = cfg.BoxColor; data.box.Visible = true
-                    end
-                    if data.fill then
-                        data.fill.Size = Vector2.new(w, h); data.fill.Position = Vector2.new(px, py)
-                        data.fill.Visible = true
-                    end
-                    if data.name then
-                        data.name.Text = player.Name
-                        data.name.Position = Vector2.new(px + w/2, py - cfg.TextSize - 2)
-                        data.name.Visible = true
-                    end
-                    if data.health and data.healthBg then
-                        local ratio = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-                        data.healthBg.Size = Vector2.new(5, h)
-                        data.healthBg.Position = Vector2.new(px - 8, py)
-                        data.healthBg.Visible = true
-                        data.health.Size = Vector2.new(3, h * ratio)
-                        data.health.Position = Vector2.new(px - 7, py + h * (1 - ratio))
-                        data.health.Visible = true
-                    end
-                    if data.tracer then
-                        local center = Camera.ViewportSize / 2
-                        data.tracer.From = Vector2.new(center.X, center.Y)
-                        data.tracer.To = Vector2.new(px + w/2, py + h/2)
-                        data.tracer.Visible = true
+function ESP.applyHighlight(player, cfg)
+    local char = player.Character
+    local h = ESP.Highlights[player]
+
+    if not (cfg and cfg.Enabled and cfg.Chams) or not char then
+        if h then
+            ESP.Highlights[player] = nil
+            pcall(function() h:Destroy() end)
+        end
+        return
+    end
+
+    local col = cfg.BoxColor or Color3.fromRGB(255, 255, 255)
+    local ok = false
+    if h then
+        ok = pcall(function()
+            if h.Adornee ~= char then
+                h.Adornee = char
+                h.Parent = char
+            end
+            h.FillColor = col
+            h.OutlineColor = col
+            h.FillTransparency = 0.55
+            h.OutlineTransparency = 0
+            h.Enabled = true
+        end)
+    end
+
+    if not ok then
+        if h then pcall(function() h:Destroy() end) end
+        h = Instance.new("Highlight")
+        h.FillColor = col
+        h.OutlineColor = col
+        h.FillTransparency = 0.55
+        h.OutlineTransparency = 0
+        h.Adornee = char
+        h.Parent = char
+        ESP.Highlights[player] = h
+    end
+end
+
+function ESP.refreshHighlight(cfg)
+    if not cfg.Enabled or not cfg.Chams then
+        local list = {}
+        for p in pairs(ESP.Highlights) do list[#list + 1] = p end
+        for _, p in ipairs(list) do
+            local h = ESP.Highlights[p]
+            ESP.Highlights[p] = nil
+            if h then pcall(function() h:Destroy() end) end
+        end
+        return
+    end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then ESP.applyHighlight(p, cfg) end
+    end
+end
+
+function ESP.render(cfg)
+    if not cfg.Enabled then
+        if next(ESP.Drawings) ~= nil then ESP.clear(cfg) end
+        return
+    end
+    local cam = Workspace.CurrentCamera
+    if not cam then return end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LP then
+            local char = player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if not char or not hum or hum.Health <= 0 or not root then
+                if ESP.Drawings[player] then ESP.remove(player) end
+            else
+                local d, tr, col = syncPlayer(player, cfg, char)
+                if d then
+                    local corners = getCorners(root, cam)
+                    if #corners >= 4 then
+                        updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corners)
+                    else
+                        hideAll(d)
                     end
                 end
             end

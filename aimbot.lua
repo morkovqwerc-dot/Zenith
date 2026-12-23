@@ -1,15 +1,22 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
-local Camera = Workspace.CurrentCamera
 local LP = Players.LocalPlayer
 
 local Aimbot = { Conn = nil, Circle = nil, Target = nil, Holding = false, Toggled = false }
 
-local function getClosestTarget(cfg)
+local function destroyDrawing(o)
+    if o == nil then return end
+    pcall(function() o.Visible = false end)
+    pcall(function() o:Remove() end)
+    pcall(function() o:Destroy() end)
+    pcall(function() o:Delete() end)
+end
+
+local function getClosestTarget(cfg, cam)
     local closest = nil
     local shortest = cfg.FOV
-    local center = Camera.ViewportSize / 2
+    local center = cam.ViewportSize / 2
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
             local char = player.Character
@@ -18,7 +25,7 @@ local function getClosestTarget(cfg)
                 if not (cfg.TeamCheck and player.Team == LP.Team) then
                     local part = char:FindFirstChild(cfg.TargetPart)
                     if part then
-                        local sp, on = Camera:WorldToViewportPoint(part.Position)
+                        local sp, on = cam:WorldToViewportPoint(part.Position)
                         if on and sp.Z > 0 then
                             local dist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
                             if dist < shortest then shortest = dist; closest = player end
@@ -31,7 +38,7 @@ local function getClosestTarget(cfg)
     return closest
 end
 
-local function aimAt(target, cfg)
+local function aimAt(target, cfg, cam)
     if not target then return end
     local char = target.Character
     local part = char and char:FindFirstChild(cfg.TargetPart)
@@ -41,11 +48,11 @@ local function aimAt(target, cfg)
         local vel = part.AssemblyLinearVelocity or Vector3.zero
         partPos = partPos + vel * cfg.Prediction
     end
-    local desired = CFrame.new(Camera.CFrame.Position, partPos)
+    local desired = CFrame.new(cam.CFrame.Position, partPos)
     if cfg.Smoothness >= 1 then
-        Camera.CFrame = desired
+        cam.CFrame = desired
     else
-        Camera.CFrame = Camera.CFrame:Lerp(desired, cfg.Smoothness)
+        cam.CFrame = cam.CFrame:Lerp(desired, cfg.Smoothness)
     end
 end
 
@@ -60,28 +67,36 @@ function Aimbot.start(cfg)
     Aimbot.Circle.Filled = false
     Aimbot.Circle.Visible = false
     RunService:BindToRenderStep("AimBotRender", Enum.RenderPriority.Camera.Value + 1, function()
-        if not cfg.Enabled then
+        local cam = Workspace.CurrentCamera
+        if not cfg.Enabled or not cam then
             if Aimbot.Circle then Aimbot.Circle.Visible = false end
             Aimbot.Target = nil
             return
         end
         if Aimbot.Circle then
-            Aimbot.Circle.Position = Camera.ViewportSize / 2
+            Aimbot.Circle.Position = cam.ViewportSize / 2
             Aimbot.Circle.Radius = cfg.FOV
             Aimbot.Circle.Visible = cfg.ShowFOV and (Aimbot.Holding or Aimbot.Toggled)
         end
         if Aimbot.Holding or Aimbot.Toggled then
-            Aimbot.Target = getClosestTarget(cfg)
-            if Aimbot.Target then aimAt(Aimbot.Target, cfg) end
-        else Aimbot.Target = nil end
+            Aimbot.Target = getClosestTarget(cfg, cam)
+            if Aimbot.Target then aimAt(Aimbot.Target, cfg, cam) end
+        else
+            Aimbot.Target = nil
+        end
     end)
     Aimbot.Conn = true
 end
 
 function Aimbot.stop()
     pcall(function() RunService:UnbindFromRenderStep("AimBotRender") end)
-    if Aimbot.Circle then pcall(function() Aimbot.Circle:Remove() end); Aimbot.Circle = nil end
-    Aimbot.Target = nil; Aimbot.Holding = false; Aimbot.Toggled = false
+    if Aimbot.Circle then
+        destroyDrawing(Aimbot.Circle)
+        Aimbot.Circle = nil
+    end
+    Aimbot.Target = nil
+    Aimbot.Holding = false
+    Aimbot.Toggled = false
     Aimbot.Conn = nil
 end
 

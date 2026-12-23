@@ -386,6 +386,7 @@ function UI.init(ctx)
     addToggle(espTab, "Заливка", nil, function() return Config.ESP.Fill end, espSetter("Fill"))
     addToggle(espTab, "Линии", nil, function() return Config.ESP.Tracer end, espSetter("Tracer"))
     addToggle(espTab, "Chams", "Подсветка модели игрока", function() return Config.ESP.Chams end, espSetter("Chams"))
+    addToggle(espTab, "Скелет", "Линии между костями", function() return Config.ESP.Skeleton end, espSetter("Skeleton"))
     addToggle(espTab, "Круг на голове", nil, function() return Config.ESP.HeadCircle end, espSetter("HeadCircle"))
 
     espTab:Slider({
