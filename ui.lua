@@ -1,5 +1,5 @@
--- ui.lua — меню Zenith на WindUI (современный Roblox UI-фреймворк)
--- Ссылка на библиотеку: https://github.com/Footagesus/WindUI
+-- ui.lua — меню Zenith на WindUI, монохромные темы Ink (чёрная) и Paper (белая)
+-- Библиотека: https://github.com/Footagesus/WindUI
 
 local UI = {
     Lib = nil,
@@ -9,10 +9,280 @@ local UI = {
     Toggles = {},
 }
 
-local WINDUI_URL = "https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"
+-- Закреплённый коммит WindUI: обновления библиотеки не поменяют вид меню.
+local WINDUI_URL = "https://raw.githubusercontent.com/Footagesus/WindUI/9e589eab5756f5f61a4b4531fa9e77672847a917/dist/main.lua"
 
-local function addToggle(tab, title, desc, get, set)
-    local el = tab:Toggle({
+local THEMES = {
+    Ink   = "Zenith Ink",
+    Paper = "Zenith Paper",
+}
+
+local configRef = nil
+
+local function hex(s)
+    return Color3.fromHex(s)
+end
+
+-- Тёмная монохромная тема: почти чёрные поверхности, белые акценты.
+-- Все ключи прописаны явно, чтобы ни один цвет из стандартной Dark-темы не просочился.
+local function makeInkTheme()
+    return {
+        Name = THEMES.Ink,
+
+        Primary = hex("#FAFAFA"),
+        White = hex("#FFFFFF"),
+        Black = hex("#000000"),
+        Accent = hex("#18181B"),
+        Dialog = hex("#141417"),
+        Background = hex("#09090B"),
+        BackgroundTransparency = 0,
+        AcrylicMain = hex("#09090B"),
+        AcrylicNoise = 0.9,
+        Outline = hex("#FFFFFF"),
+        Hover = hex("#FFFFFF"),
+
+        Text = hex("#FAFAFA"),
+        Placeholder = hex("#71717A"),
+        PlaceholderText = hex("#71717A"),
+        Button = hex("#D4D4D8"),
+        Icon = hex("#A1A1AA"),
+
+        -- Ползунок тумблера всегда белый и читается и на тёмном треке (выкл),
+        -- и на сером (вкл).
+        Toggle = hex("#71717A"),
+        ToggleBar = hex("#FAFAFA"),
+        Slider = hex("#71717A"),
+        SliderThumb = hex("#FAFAFA"),
+        SliderIcon = hex("#A1A1AA"),
+        SliderIconFrom = hex("#A1A1AA"),
+        SliderIconTo = hex("#A1A1AA"),
+        Checkbox = hex("#FAFAFA"),
+        CheckboxIcon = hex("#09090B"),
+        CheckboxBorder = hex("#FFFFFF"),
+        CheckboxBorderTransparency = 0.8,
+
+        WindowBackground = hex("#09090B"),
+        WindowShadow = hex("#000000"),
+        WindowTopbarTitle = hex("#FAFAFA"),
+        WindowTopbarAuthor = hex("#FAFAFA"),
+        WindowTopbarIcon = hex("#FAFAFA"),
+        WindowTopbarButtonIcon = hex("#A1A1AA"),
+        WindowSearchBarBackground = hex("#141417"),
+
+        PanelBackground = hex("#101013"),
+        PanelBackgroundTransparency = 0,
+
+        TabBackground = hex("#FFFFFF"),
+        TabBackgroundHover = hex("#FFFFFF"),
+        TabBackgroundHoverTransparency = 0.95,
+        TabBackgroundActive = hex("#FFFFFF"),
+        TabBackgroundActiveTransparency = 0.9,
+        TabText = hex("#FAFAFA"),
+        TabTextTransparency = 0.42,
+        TabTextTransparencyActive = 0,
+        TabTitle = hex("#FAFAFA"),
+        TabIcon = hex("#D4D4D8"),
+        TabIconTransparency = 0.35,
+        TabIconTransparencyActive = 0,
+        TabBorder = hex("#FFFFFF"),
+        TabBorderTransparency = 1,
+        TabBorderTransparencyActive = 0.86,
+
+        ElementBackground = hex("#FFFFFF"),
+        ElementBackgroundTransparency = 0.94,
+        ElementBackgroundHover = hex("#FFFFFF"),
+        ElementTitle = hex("#FAFAFA"),
+        ElementDesc = hex("#FAFAFA"),
+        ElementIcon = hex("#A1A1AA"),
+
+        PopupBackground = hex("#141417"),
+        PopupBackgroundTransparency = 0,
+        PopupTitle = hex("#FAFAFA"),
+        PopupContent = hex("#FAFAFA"),
+        PopupIcon = hex("#A1A1AA"),
+        DialogBackground = hex("#141417"),
+        DialogBackgroundTransparency = 0,
+        DialogTitle = hex("#FAFAFA"),
+        DialogContent = hex("#FAFAFA"),
+        DialogIcon = hex("#A1A1AA"),
+
+        ProgressBar = hex("#FAFAFA"),
+        ProgressBarTrack = hex("#FAFAFA"),
+        ProgressBarTrackTransparency = 0.9,
+        ProgressBarText = hex("#FAFAFA"),
+
+        Tooltip = hex("#18181B"),
+        TooltipText = hex("#FAFAFA"),
+        TooltipSecondary = hex("#A1A1AA"),
+        TooltipSecondaryText = hex("#FAFAFA"),
+
+        TabSectionIcon = hex("#A1A1AA"),
+        SectionIcon = hex("#A1A1AA"),
+        SectionExpandIcon = hex("#A1A1AA"),
+        SectionExpandIconTransparency = 0.5,
+        SectionBox = hex("#FFFFFF"),
+        SectionBoxTransparency = 0.94,
+        SectionBoxBorder = hex("#FFFFFF"),
+        SectionBoxBorderTransparency = 0.88,
+        SectionBoxBackground = hex("#FFFFFF"),
+        SectionBoxBackgroundTransparency = 0.97,
+
+        SearchBarBorder = hex("#FFFFFF"),
+        SearchBarBorderTransparency = 0.88,
+
+        Notification = hex("#141417"),
+        Notification2 = hex("#FFFFFF"),
+        Notification2Transparency = 0.94,
+        NotificationTitle = hex("#FAFAFA"),
+        NotificationTitleTransparency = 0,
+        NotificationContent = hex("#FAFAFA"),
+        NotificationContentTransparency = 0.4,
+        NotificationDuration = hex("#FFFFFF"),
+        NotificationDurationTransparency = 0.85,
+        NotificationBorder = hex("#FFFFFF"),
+        NotificationBorderTransparency = 0.88,
+
+        DropdownTabBorder = hex("#FFFFFF"),
+        DropdownTabBackground = hex("#27272A"),
+        DropdownBackground = hex("#141417"),
+
+        LabelBackground = hex("#FFFFFF"),
+        LabelBackgroundTransparency = 0.93,
+        ViewportBackground = hex("#FFFFFF"),
+        ViewportBackgroundTransparency = 0.955,
+    }
+end
+
+-- Светлая монохромная тема: молочно-серая подложка, белая панель, чёрные акценты.
+local function makePaperTheme()
+    return {
+        Name = THEMES.Paper,
+
+        Primary = hex("#09090B"),
+        White = hex("#FFFFFF"),
+        Black = hex("#000000"),
+        Accent = hex("#EFEFF1"),
+        Dialog = hex("#F4F4F5"),
+        Background = hex("#EFEFF1"),
+        BackgroundTransparency = 0,
+        AcrylicMain = hex("#EFEFF1"),
+        AcrylicNoise = 0.9,
+        Outline = hex("#FFFFFF"),
+        Hover = hex("#09090B"),
+
+        Text = hex("#09090B"),
+        Placeholder = hex("#71717A"),
+        PlaceholderText = hex("#71717A"),
+        Button = hex("#3F3F46"),
+        Icon = hex("#52525B"),
+
+        -- Ползунок тумблера чёрный, трек в обоих состояниях светлее него.
+        Toggle = hex("#A1A1AA"),
+        ToggleBar = hex("#09090B"),
+        Slider = hex("#A1A1AA"),
+        SliderThumb = hex("#09090B"),
+        SliderIcon = hex("#71717A"),
+        SliderIconFrom = hex("#71717A"),
+        SliderIconTo = hex("#71717A"),
+        Checkbox = hex("#09090B"),
+        CheckboxIcon = hex("#FFFFFF"),
+        CheckboxBorder = hex("#09090B"),
+        CheckboxBorderTransparency = 0.85,
+
+        WindowBackground = hex("#EFEFF1"),
+        WindowShadow = hex("#000000"),
+        WindowTopbarTitle = hex("#09090B"),
+        WindowTopbarAuthor = hex("#09090B"),
+        WindowTopbarIcon = hex("#09090B"),
+        WindowTopbarButtonIcon = hex("#52525B"),
+        WindowSearchBarBackground = hex("#F4F4F5"),
+
+        PanelBackground = hex("#FFFFFF"),
+        PanelBackgroundTransparency = 0,
+
+        TabBackground = hex("#FFFFFF"),
+        TabBackgroundHover = hex("#FFFFFF"),
+        TabBackgroundHoverTransparency = 0.35,
+        TabBackgroundActive = hex("#FFFFFF"),
+        TabBackgroundActiveTransparency = 0,
+        TabText = hex("#09090B"),
+        TabTextTransparency = 0.45,
+        TabTextTransparencyActive = 0,
+        TabTitle = hex("#09090B"),
+        TabIcon = hex("#3F3F46"),
+        TabIconTransparency = 0.4,
+        TabIconTransparencyActive = 0,
+        TabBorder = hex("#09090B"),
+        TabBorderTransparency = 1,
+        TabBorderTransparencyActive = 0.85,
+
+        ElementBackground = hex("#09090B"),
+        ElementBackgroundTransparency = 0.955,
+        ElementBackgroundHover = hex("#09090B"),
+        ElementTitle = hex("#09090B"),
+        ElementDesc = hex("#09090B"),
+        ElementIcon = hex("#52525B"),
+
+        PopupBackground = hex("#FFFFFF"),
+        PopupBackgroundTransparency = 0,
+        PopupTitle = hex("#09090B"),
+        PopupContent = hex("#09090B"),
+        PopupIcon = hex("#52525B"),
+        DialogBackground = hex("#FFFFFF"),
+        DialogBackgroundTransparency = 0,
+        DialogTitle = hex("#09090B"),
+        DialogContent = hex("#09090B"),
+        DialogIcon = hex("#52525B"),
+
+        ProgressBar = hex("#09090B"),
+        ProgressBarTrack = hex("#09090B"),
+        ProgressBarTrackTransparency = 0.9,
+        ProgressBarText = hex("#09090B"),
+
+        Tooltip = hex("#09090B"),
+        TooltipText = hex("#FAFAFA"),
+        TooltipSecondary = hex("#D4D4D8"),
+        TooltipSecondaryText = hex("#FAFAFA"),
+
+        TabSectionIcon = hex("#52525B"),
+        SectionIcon = hex("#52525B"),
+        SectionExpandIcon = hex("#52525B"),
+        SectionExpandIconTransparency = 0.5,
+        SectionBox = hex("#09090B"),
+        SectionBoxTransparency = 0.95,
+        SectionBoxBorder = hex("#09090B"),
+        SectionBoxBorderTransparency = 0.9,
+        SectionBoxBackground = hex("#09090B"),
+        SectionBoxBackgroundTransparency = 0.975,
+
+        SearchBarBorder = hex("#09090B"),
+        SearchBarBorderTransparency = 0.9,
+
+        Notification = hex("#FFFFFF"),
+        Notification2 = hex("#09090B"),
+        Notification2Transparency = 0.95,
+        NotificationTitle = hex("#09090B"),
+        NotificationTitleTransparency = 0,
+        NotificationContent = hex("#09090B"),
+        NotificationContentTransparency = 0.4,
+        NotificationDuration = hex("#09090B"),
+        NotificationDurationTransparency = 0.8,
+        NotificationBorder = hex("#09090B"),
+        NotificationBorderTransparency = 0.9,
+
+        DropdownTabBorder = hex("#09090B"),
+        DropdownTabBackground = hex("#E4E4E7"),
+        DropdownBackground = hex("#FFFFFF"),
+
+        LabelBackground = hex("#FFFFFF"),
+        LabelBackgroundTransparency = 0,
+        ViewportBackground = hex("#09090B"),
+        ViewportBackgroundTransparency = 0.96,
+    }
+end
+
+local function addToggle(parent, title, desc, get, set)
+    local el = parent:Toggle({
         Title = title,
         Desc = desc,
         Value = get() and true or false,
@@ -32,6 +302,10 @@ function UI.init(ctx)
     UI.Toggles = {}
 
     local Config = ctx.Config
+    configRef = Config
+    Config.UI = Config.UI or {}
+    if not THEMES[Config.UI.Theme] then Config.UI.Theme = "Ink" end
+
     local httpGet = ctx.httpGet or function(url) return game:HttpGet(url) end
 
     local src = httpGet(WINDUI_URL)
@@ -44,18 +318,25 @@ function UI.init(ctx)
     if type(WindUI) ~= "table" then error("WindUI не загрузился", 0) end
     UI.Lib = WindUI
 
+    WindUI:AddTheme(makeInkTheme())
+    WindUI:AddTheme(makePaperTheme())
+
     local Window = WindUI:CreateWindow({
         Title = "Zenith",
         Icon = "shield",
         Author = "v" .. tostring(ctx.Version or ""),
         Folder = "Zenith",
-        Size = UDim2.fromOffset(620, 460),
-        Theme = "Dark",
-        SideBarWidth = 180,
+        Size = UDim2.fromOffset(660, 480),
+        MinSize = Vector2.new(580, 420),
+        Theme = THEMES[Config.UI.Theme],
+        SideBarWidth = 176,
+        Radius = 18,
+        ElementsRadius = 16,
         HideSearchBar = true,
+        ScrollBarEnabled = true,
         NewElements = true,
         OpenButton = { Enabled = false },
-        Topbar = { Height = 44, ButtonsType = "Mac" },
+        Topbar = { Height = 46, ButtonsType = "Default" },
     })
     UI.Window = Window
 
@@ -71,8 +352,22 @@ function UI.init(ctx)
         end)
     end
 
+    local groupLabel = { TextSize = 14, TextTransparency = 0.35 }
+
     ------------------------------------------------------------------ ESP
-    local espTab = Window:Tab({ Title = "ESP", Icon = "eye" })
+    local espTab = Window:Tab({
+        Title = "ESP",
+        Desc = "Подсветка игроков",
+        Icon = "eye",
+        Border = true,
+    })
+
+    espTab:Section({
+        Title = "ESP",
+        Desc = "Подсветка игроков сквозь стены и препятствия.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
 
     local function espSetter(key)
         return function(v)
@@ -81,20 +376,21 @@ function UI.init(ctx)
         end
     end
 
-    addToggle(espTab, "ESP включён", "Показывать игроков", function() return Config.ESP.Enabled end, espSetter("Enabled"))
-    addToggle(espTab, "Рамка (Box)", nil, function() return Config.ESP.Box end, espSetter("Box"))
-    addToggle(espTab, "Уголки (Corner Box)", nil, function() return Config.ESP.CornerBox end, espSetter("CornerBox"))
-    addToggle(espTab, "Заливка (Fill)", nil, function() return Config.ESP.Fill end, espSetter("Fill"))
-    addToggle(espTab, "Подсветка (Chams)", nil, function() return Config.ESP.Chams end, espSetter("Chams"))
-    addToggle(espTab, "Линии (Tracer)", nil, function() return Config.ESP.Tracer end, espSetter("Tracer"))
-    addToggle(espTab, "Имя", nil, function() return Config.ESP.Name end, espSetter("Name"))
-    addToggle(espTab, "Здоровье", nil, function() return Config.ESP.Health end, espSetter("Health"))
-    addToggle(espTab, "Дистанция", nil, function() return Config.ESP.Distance end, espSetter("Distance"))
+    addToggle(espTab, "ESP включён", "Показывать игроков на экране",
+        function() return Config.ESP.Enabled end, espSetter("Enabled"))
+
+    espTab:Section({ Title = "Отрисовка", TextSize = groupLabel.TextSize, TextTransparency = groupLabel.TextTransparency })
+
+    addToggle(espTab, "Рамка", nil, function() return Config.ESP.Box end, espSetter("Box"))
+    addToggle(espTab, "Уголки", nil, function() return Config.ESP.CornerBox end, espSetter("CornerBox"))
+    addToggle(espTab, "Заливка", nil, function() return Config.ESP.Fill end, espSetter("Fill"))
+    addToggle(espTab, "Линии", nil, function() return Config.ESP.Tracer end, espSetter("Tracer"))
+    addToggle(espTab, "Chams", "Подсветка модели игрока", function() return Config.ESP.Chams end, espSetter("Chams"))
     addToggle(espTab, "Круг на голове", nil, function() return Config.ESP.HeadCircle end, espSetter("HeadCircle"))
 
     espTab:Slider({
         Title = "Прозрачность",
-        Desc = "1 — непрозрачно, 0.3 — полупрозрачно",
+        Desc = "0.3 — едва заметно, 1 — плотная отрисовка",
         Step = 0.05,
         Value = { Min = 0.3, Max = 1, Default = Config.ESP.Transparency },
         Callback = function(v)
@@ -103,8 +399,27 @@ function UI.init(ctx)
         end,
     })
 
+    espTab:Section({ Title = "Информация", TextSize = groupLabel.TextSize, TextTransparency = groupLabel.TextTransparency })
+
+    addToggle(espTab, "Имя", nil, function() return Config.ESP.Name end, espSetter("Name"))
+    addToggle(espTab, "Здоровье", nil, function() return Config.ESP.Health end, espSetter("Health"))
+    addToggle(espTab, "Дистанция", "Показывать расстояние до игрока",
+        function() return Config.ESP.Distance end, espSetter("Distance"))
+
     ------------------------------------------------------------------ Aimbot
-    local aimTab = Window:Tab({ Title = "Aimbot", Icon = "crosshair" })
+    local aimTab = Window:Tab({
+        Title = "Aimbot",
+        Desc = "Помощь в наведении",
+        Icon = "crosshair",
+        Border = true,
+    })
+
+    aimTab:Section({
+        Title = "Aimbot",
+        Desc = "Помощь в наведении на выбранную цель.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
 
     local function aimSetter(key)
         return function(v)
@@ -113,13 +428,20 @@ function UI.init(ctx)
         end
     end
 
-    addToggle(aimTab, "Aimbot включён", nil, function() return Config.Aim.Enabled end, aimSetter("Enabled"))
-    addToggle(aimTab, "Показывать FOV круг", nil, function() return Config.Aim.ShowFOV end, aimSetter("ShowFOV"))
-    addToggle(aimTab, "Игнорировать союзников", nil, function() return Config.Aim.TeamCheck end, aimSetter("TeamCheck"))
-    addToggle(aimTab, "Режим Toggle (вместо Hold)", nil, function() return Config.Aim.Activation == "Toggle" end, function(v)
-        Config.Aim.Activation = v and "Toggle" or "Hold"
-        if ctx.onAimChanged then ctx.onAimChanged() end
-    end)
+    addToggle(aimTab, "Aimbot включён", "Наводиться на цель при активации",
+        function() return Config.Aim.Enabled end, aimSetter("Enabled"))
+    addToggle(aimTab, "Круг FOV", "Показывать радиус поиска цели на экране",
+        function() return Config.Aim.ShowFOV end, aimSetter("ShowFOV"))
+    addToggle(aimTab, "Игнорировать союзников", "Не наводиться на игроков своей команды",
+        function() return Config.Aim.TeamCheck end, aimSetter("TeamCheck"))
+    addToggle(aimTab, "Режим Toggle", "Переключение вместо удержания кнопки",
+        function() return Config.Aim.Activation == "Toggle" end,
+        function(v)
+            Config.Aim.Activation = v and "Toggle" or "Hold"
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end)
+
+    aimTab:Section({ Title = "Наведение", TextSize = groupLabel.TextSize, TextTransparency = groupLabel.TextTransparency })
 
     aimTab:Slider({
         Title = "FOV",
@@ -134,7 +456,7 @@ function UI.init(ctx)
 
     aimTab:Slider({
         Title = "Smoothness",
-        Desc = "Плавность наведения (1 — мгновенно)",
+        Desc = "Плавность наведения: 1 — мгновенно",
         Step = 0.05,
         Value = { Min = 0.05, Max = 1, Default = Config.Aim.Smoothness },
         Callback = function(v)
@@ -155,32 +477,61 @@ function UI.init(ctx)
     })
 
     ------------------------------------------------------------------ Настройки
-    local settingsTab = Window:Tab({ Title = "Настройки", Icon = "settings" })
+    local settingsTab = Window:Tab({
+        Title = "Настройки",
+        Desc = "Тема и управление",
+        Icon = "settings",
+        Border = true,
+    })
+
+    settingsTab:Section({
+        Title = "Настройки",
+        Desc = "Оформление и управление сессией.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
+
+    settingsTab:Section({ Title = "Оформление", TextSize = groupLabel.TextSize, TextTransparency = groupLabel.TextTransparency })
+
+    addToggle(settingsTab, "Светлая тема", "Белое меню вместо чёрного",
+        function() return Config.UI.Theme == "Paper" end,
+        function(v)
+            UI.SetTheme(v and "Paper" or "Ink")
+        end)
+
+    settingsTab:Section({ Title = "Сессия", TextSize = groupLabel.TextSize, TextTransparency = groupLabel.TextTransparency })
 
     settingsTab:Paragraph({
-        Title = "Выгрузка скрипта",
-        Desc = "Полностью отключает ESP и Aimbot, убирает отрисовку и закрывает меню. После этого скрипт можно запустить заново — повторный запуск сам выгрузит старую копию.",
+        Title = "Клавиша меню — " .. tostring(ctx.ToggleKey or "Insert"),
+        Desc = "Открывает и закрывает окно. Повторный запуск скрипта сам выгружает предыдущую копию.",
     })
 
     settingsTab:Button({
-        Title = "Выгрузить скрипт (Unload)",
-        Desc = "Остановить Zenith",
+        Title = "Выгрузить скрипт",
+        Desc = "Остановить ESP и Aimbot, закрыть меню",
         Icon = "power",
-        Color = Color3.fromHex("#ff4830"),
         Callback = function()
             if ctx.onUnload then task.defer(ctx.onUnload) end
         end,
     })
+end
 
-    settingsTab:Paragraph({
-        Title = "Меню",
-        Desc = "Открыть/закрыть: " .. tostring(ctx.ToggleKey or "Insert"),
-    })
+function UI.SetTheme(key)
+    if not THEMES[key] then key = "Ink" end
+    if configRef then
+        configRef.UI = configRef.UI or {}
+        configRef.UI.Theme = key
+    end
+    if UI.Lib and not UI.Destroyed then
+        pcall(function() UI.Lib:SetTheme(THEMES[key]) end)
+    end
+    UI.Refresh()
 end
 
 function UI.Refresh()
     for _, t in ipairs(UI.Toggles) do
-        pcall(function() t.el:Set(t.get() and true or false) end)
+        -- false — без вызова Callback, true — мгновенно, без анимации
+        pcall(function() t.el:Set(t.get() and true or false, false, true) end)
     end
 end
 
@@ -212,6 +563,7 @@ function UI.Destroy()
         pcall(function() w:Destroy() end)
     end
     UI.Lib = nil
+    configRef = nil
 end
 
 return UI

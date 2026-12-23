@@ -1,5 +1,8 @@
 return {
     Version = "5.0",
+    UI = {
+        Theme = "Ink", -- Ink (чёрная) / Paper (светлая)
+    },
     ESP = {
         Enabled = false,
         Box = true, CornerBox = false, Fill = false,
