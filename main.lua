@@ -254,6 +254,8 @@ local extrasMap = {
     Freecam = "Freecam",
     Fullbright = "Fullbright",
     NoFog   = "NoFog",
+    AntiAFK = "AntiAFK",
+    NoParticles = "NoParticles",
 }
 for name, field in pairs(extrasMap) do
     bindActions[name] = function()

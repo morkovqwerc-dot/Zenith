@@ -649,6 +649,148 @@ function UI.init(ctx)
         end,
     })
 
+    ------------------------------------------------------------------ Визуал
+    local visualTab = Window:Tab({
+        Title = "Визуал",
+        Desc = "Камера, свет, эффекты",
+        Icon = "palette",
+        IconColor = Color3.fromHex("#D4D4D8"),
+        IconShape = "Square",
+        Border = true,
+    })
+
+    visualTab:Section({
+        Title = "Визуал",
+        Desc = "FOV камеры, время суток, тени и эффекты.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
+
+    visualTab:Slider({
+        Title = "FOV камеры",
+        Desc = "Угол обзора (обычный — 70)",
+        Step = 1,
+        Value = { Min = 60, Max = 120, Default = Config.Extras.CameraFOV or 70 },
+        Icons = { From = "focus", To = "focus" },
+        Callback = function(v)
+            Config.Extras.CameraFOV = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end,
+    })
+
+    addToggle(visualTab, "Убрать тени", "Отключить глобальные тени",
+        function() return Config.Extras.NoShadows end, extraSetter("NoShadows"))
+    addToggle(visualTab, "Убрать частицы", "Отключить частицы, шлейфы и эффекты",
+        function() return Config.Extras.NoParticles end, extraSetter("NoParticles"))
+
+    group(visualTab, "Время суток")
+
+    addToggle(visualTab, "Фиксировать время", "Задать время суток вручную",
+        function() return Config.Extras.TimeEnabled end, extraSetter("TimeEnabled"))
+    visualTab:Slider({
+        Title = "Время",
+        Desc = "0 — полночь, 12 — полдень, 24 — полночь",
+        Step = 0.5,
+        Value = { Min = 0, Max = 24, Default = Config.Extras.ClockTime or 14 },
+        Icons = { From = "clock", To = "clock" },
+        Callback = function(v)
+            Config.Extras.ClockTime = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end,
+    })
+
+    ------------------------------------------------------------------ Игрок
+    local Players = game:GetService("Players")
+    local LP = Players.LocalPlayer
+
+    local playerTab = Window:Tab({
+        Title = "Игрок",
+        Desc = "Anti-AFK и действия",
+        Icon = "user",
+        IconColor = Color3.fromHex("#D4D4D8"),
+        IconShape = "Square",
+        Border = true,
+    })
+
+    playerTab:Section({
+        Title = "Игрок",
+        Desc = "Anti-AFK, телепорт и быстрые действия с персонажем.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
+
+    addToggle(playerTab, "Anti-AFK", "Не даёт кикнуть за неактивность",
+        function() return Config.Extras.AntiAFK end, extraSetter("AntiAFK"))
+
+    playerTab:Button({
+        Title = "Подбросить вверх",
+        Desc = "Поднять персонажа на 50 стадов",
+        Icon = "move",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            pcall(function()
+                local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+                if root then root.CFrame = root.CFrame + Vector3.new(0, 50, 0) end
+            end)
+        end,
+    })
+
+    playerTab:Button({
+        Title = "Сбросить персонажа",
+        Desc = "Убить своего персонажа (респавн)",
+        Icon = "power",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            pcall(function()
+                local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum.Health = 0 end
+            end)
+        end,
+    })
+
+    playerTab:Button({
+        Title = "Копировать Job ID",
+        Desc = "Скопировать ID сервера в буфер обмена",
+        Icon = "layers",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            pcall(function()
+                if type(setclipboard) == "function" then
+                    setclipboard(game.JobId)
+                end
+            end)
+        end,
+    })
+
+    local tpValues = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            table.insert(tpValues, { Title = p.Name, Icon = "user" })
+        end
+    end
+    if #tpValues > 0 then
+        safe(playerTab, "Dropdown", {
+            Title = "Телепорт к игроку",
+            Desc = "Переместиться к выбранному игроку",
+            Values = tpValues,
+            Callback = function(option)
+                pcall(function()
+                    local name = type(option) == "table" and option.Title or tostring(option)
+                    local target = Players:FindFirstChild(name)
+                    local myRoot = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+                    local targetChar = target and target.Character
+                    local targetRoot = targetChar and (targetChar:FindFirstChild("HumanoidRootPart") or targetChar:FindFirstChild("UpperTorso") or targetChar:FindFirstChild("Torso"))
+                    if myRoot and targetRoot then
+                        myRoot.CFrame = targetRoot.CFrame + Vector3.new(0, 3, 0)
+                    end
+                end)
+            end,
+        })
+    end
+
     ------------------------------------------------------------------ Настройки
     local settingsTab = Window:Tab({
         Title = "Настройки",

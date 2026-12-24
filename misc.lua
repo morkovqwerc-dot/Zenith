@@ -1,8 +1,9 @@
--- misc.lua — Fullbright, NoFog, Freecam.
+-- misc.lua — Fullbright, NoFog, Freecam, FOV камеры, время, тени, частицы, Anti-AFK.
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
 
 local Misc = {
     Conn = nil,
@@ -10,6 +11,10 @@ local Misc = {
     Saved = nil,
     FullbrightOn = false,
     NoFogOn = false,
+    TimeOn = false,
+    ShadowsOn = false,
+    ParticlesOn = false,
+    Particles = {},
     Freecam = {
         Active = false,
         Cam = nil,
@@ -19,19 +24,29 @@ local Misc = {
         Yaw = 0,
         Pitch = 0,
     },
+    AntiAFKConn = nil,
+    AntiAFKLast = 0,
 }
 
 local function ensureSaved()
     if Misc.Saved then return Misc.Saved end
-    Misc.Saved = {
+    local saved = {
         Brightness = Lighting.Brightness,
         Ambient = Lighting.Ambient,
         OutdoorAmbient = Lighting.OutdoorAmbient,
         FogStart = Lighting.FogStart,
         FogEnd = Lighting.FogEnd,
         FogColor = Lighting.FogColor,
+        ClockTime = Lighting.ClockTime,
+        GlobalShadows = Lighting.GlobalShadows,
+        FOV = 70,
     }
-    return Misc.Saved
+    local cam = Workspace.CurrentCamera
+    if cam then
+        pcall(function() saved.FOV = cam.FieldOfView end)
+    end
+    Misc.Saved = saved
+    return saved
 end
 
 local function stopFreecam()
@@ -71,9 +86,7 @@ local function updateFreecam(dt)
     if not fc.Active then return end
     local cam = Workspace.CurrentCamera
     if not cam then return end
-    if fc.Cam ~= cam then
-        fc.Cam = cam
-    end
+    if fc.Cam ~= cam then fc.Cam = cam end
 
     local mx, my = 0, 0
     local ok, dx, dy = pcall(function()
@@ -97,6 +110,57 @@ local function updateFreecam(dt)
         fc.Pos = fc.Pos + move.Unit * speed * math.max(dt or 0, 0)
     end
     cam.CFrame = CFrame.new(fc.Pos) * rot
+end
+
+local function restoreParticles()
+    for obj in pairs(Misc.Particles) do
+        pcall(function()
+            if obj and obj.Parent then obj.Enabled = true end
+        end)
+    end
+    Misc.Particles = {}
+    Misc.ParticlesOn = false
+end
+
+local function applyNoParticles()
+    if Misc.ParticlesOn then return end
+    Misc.ParticlesOn = true
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        local ok, isFx = pcall(function()
+            return obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles")
+        end)
+        if ok and isFx then
+            pcall(function()
+                if obj.Enabled then
+                    obj.Enabled = false
+                    Misc.Particles[obj] = true
+                end
+            end)
+        end
+    end
+end
+
+local function startAntiAFK()
+    if Misc.AntiAFKConn then return end
+    Misc.AntiAFKConn = RunService.Heartbeat:Connect(function()
+        local cfg = Misc.cfg
+        if not cfg or not cfg.AntiAFK then return end
+        local now = os.clock()
+        if now - Misc.AntiAFKLast < 25 then return end
+        Misc.AntiAFKLast = now
+        pcall(function()
+            local vu = game:GetService("VirtualUser")
+            vu:CaptureController()
+            vu:ClickButton1(Vector2.new(0, 0))
+        end)
+    end)
+end
+
+local function stopAntiAFK()
+    if Misc.AntiAFKConn then
+        pcall(function() Misc.AntiAFKConn:Disconnect() end)
+        Misc.AntiAFKConn = nil
+    end
 end
 
 local function onStep(dt)
@@ -133,6 +197,33 @@ function Misc.apply(cfg)
         Misc.NoFogOn = false
     end
 
+    if cfg.TimeEnabled then
+        Lighting.ClockTime = cfg.ClockTime or 14
+        Misc.TimeOn = true
+    elseif Misc.TimeOn then
+        Lighting.ClockTime = saved.ClockTime
+        Misc.TimeOn = false
+    end
+
+    if cfg.NoShadows then
+        Lighting.GlobalShadows = false
+        Misc.ShadowsOn = true
+    elseif Misc.ShadowsOn then
+        Lighting.GlobalShadows = saved.GlobalShadows
+        Misc.ShadowsOn = false
+    end
+
+    if cfg.NoParticles then
+        applyNoParticles()
+    elseif Misc.ParticlesOn then
+        restoreParticles()
+    end
+
+    local cam = Workspace.CurrentCamera
+    if cam and cfg.CameraFOV then
+        pcall(function() cam.FieldOfView = cfg.CameraFOV end)
+    end
+
     if cfg.Freecam then
         startFreecam()
         if not Misc.Conn then
@@ -141,15 +232,23 @@ function Misc.apply(cfg)
     else
         stopFreecam()
     end
+
+    if cfg.AntiAFK then startAntiAFK() else stopAntiAFK() end
 end
 
 Misc.refresh = Misc.apply
 
 function Misc.stop()
+    local saved = Misc.Saved
     Misc.cfg = {
         Fullbright = false,
         NoFog = false,
         Freecam = false,
+        TimeEnabled = false,
+        NoShadows = false,
+        NoParticles = false,
+        AntiAFK = false,
+        CameraFOV = (saved and saved.FOV) or 70,
     }
     pcall(Misc.apply, Misc.cfg)
     if Misc.Conn then
@@ -157,6 +256,8 @@ function Misc.stop()
         Misc.Conn = nil
     end
     stopFreecam()
+    stopAntiAFK()
+    restoreParticles()
     Misc.Saved = nil
     Misc.cfg = nil
 end

@@ -1,5 +1,5 @@
 return {
-    Version = "5.3",
+    Version = "5.4",
     UI = {
         Theme = "Ink", -- Ink (чёрная) / Paper (светлая)
     },
@@ -29,6 +29,10 @@ return {
         Noclip = false, InfiniteJump = false,
         Fullbright = false, NoFog = false, Freecam = false,
         FreecamSpeed = 80,
+        CameraFOV = 70,
+        TimeEnabled = false, ClockTime = 14,
+        NoShadows = false, NoParticles = false,
+        AntiAFK = false,
     },
     Binds = {
         ToggleUI = {key = Enum.KeyCode.Insert, isKb = true},
@@ -43,5 +47,7 @@ return {
         Freecam = {key = nil, isKb = true},
         Fullbright = {key = nil, isKb = true},
         NoFog = {key = nil, isKb = true},
+        AntiAFK = {key = nil, isKb = true},
+        NoParticles = {key = nil, isKb = true},
     },
 }
