@@ -1,5 +1,5 @@
 return {
-    Version = "5.6",
+    Version = "5.7",
     Configs = {
         AutoLoad = true,
         AutoSave = false,
@@ -26,6 +26,7 @@ return {
         Prediction = 0.15, TargetPart = "Head",
         TeamCheck = true, ShowFOV = true, Activation = "Hold",
         VisibleOnly = false, MaxDistance = 0,
+        FOVColor = Color3.fromRGB(255, 255, 255),
     },
     Extras = {
         SpeedEnabled = false, SpeedValue = 32,

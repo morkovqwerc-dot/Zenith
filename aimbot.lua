@@ -107,7 +107,7 @@ function Aimbot.start(cfg)
     local circle = drawCircle()
     if circle then
         Aimbot.Circle = circle
-        circle.Color = Color3.fromRGB(255, 255, 255)
+        circle.Color = cfg.FOVColor or Color3.fromRGB(255, 255, 255)
         circle.Thickness = 1
         circle.Transparency = 0.5
         circle.NumSides = 60
@@ -127,6 +127,7 @@ function Aimbot.start(cfg)
         if Aimbot.Circle then
             Aimbot.Circle.Position = cam.ViewportSize / 2
             Aimbot.Circle.Radius = cfg.FOV
+            Aimbot.Circle.Color = cfg.FOVColor or Color3.fromRGB(255, 255, 255)
             Aimbot.Circle.Visible = cfg.ShowFOV and (Aimbot.Holding or Aimbot.Toggled)
         end
         if Aimbot.Holding or Aimbot.Toggled then

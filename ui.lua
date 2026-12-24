@@ -9,6 +9,7 @@ local UI = {
     Toggles = {},
     Sliders = {},
     Keybinds = {},
+    Colorpickers = {},
 }
 
 -- Закреплённый коммит WindUI: обновления библиотеки не поменяют вид меню.
@@ -304,6 +305,7 @@ function UI.init(ctx)
     UI.Toggles = {}
     UI.Sliders = {}
     UI.Keybinds = {}
+    UI.Colorpickers = {}
     UI.Refreshing = false
 
     local Config = ctx.Config
@@ -375,7 +377,12 @@ function UI.init(ctx)
     local function bindName(b)
         if type(b) == "table" and b.key then
             local ok, name = pcall(function() return b.key.Name end)
-            if ok and name then return name end
+            if ok and name then
+                -- WindUI ждёт мышь как MouseLeft/MouseRight
+                if name == "MouseButton1" then return "MouseLeft" end
+                if name == "MouseButton2" then return "MouseRight" end
+                return name
+            end
         end
         return "None"
     end
@@ -383,10 +390,12 @@ function UI.init(ctx)
     local function setBind(bindKey, v)
         if not v or v == "None" or v == "" then
             Config.Binds[bindKey] = { key = nil, isKb = true }
-        elseif v == "MouseRight" then
+        elseif v == "MouseRight" or v == "MouseRightButton" then
             Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton2, isKb = false }
-        elseif v == "MouseLeft" then
+        elseif v == "MouseLeft" or v == "MouseLeftButton" then
             Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton1, isKb = false }
+        elseif v == "MouseButton3" then
+            Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton3, isKb = false }
         else
             local kc = Enum.KeyCode[v]
             if kc then Config.Binds[bindKey] = { key = kc, isKb = true } end
@@ -416,6 +425,22 @@ function UI.init(ctx)
                 el = el,
                 get = function() return bindName(Config.Binds[bindKey]) end,
             })
+            -- WindUI меняет el.Value при выборе клавиши, но не зовёт Callback —
+            -- ловим изменение значения и сохраняем бинд в Config.Binds.
+            task.spawn(function()
+                local last = el.Value
+                while not UI.Destroyed do
+                    task.wait(0.1)
+                    if UI.Destroyed then break end
+                    local cur = el.Value
+                    if cur ~= last then
+                        last = cur
+                        if cur ~= bindName(Config.Binds[bindKey]) then
+                            setBind(bindKey, cur)
+                        end
+                    end
+                end
+            end)
         end
         return el
     end
@@ -427,6 +452,35 @@ function UI.init(ctx)
             table.insert(UI.Sliders, { el = el, get = getter })
         end
         return el
+    end
+
+    local function addColorpicker(parent, title, desc, getter, setter)
+        local el = safe(parent, "Colorpicker", {
+            Title = title,
+            Desc = desc,
+            Default = getter(),
+            Callback = function(color)
+                if UI.Destroyed then return end
+                setter(color)
+            end,
+        })
+        if el then
+            table.insert(UI.Colorpickers, { el = el, get = getter })
+        end
+        return el
+    end
+
+    local function notify(title, content, icon)
+        if UI.Lib and type(UI.Lib.Notify) == "function" then
+            pcall(function()
+                UI.Lib:Notify({
+                    Title = title,
+                    Content = content,
+                    Icon = icon or "circle-info",
+                    Duration = 3,
+                })
+            end)
+        end
     end
 
     ------------------------------------------------------------------ ESP
@@ -457,12 +511,106 @@ function UI.init(ctx)
         function() return Config.ESP.Enabled end, espSetter("Enabled"))
     addToggle(espTab, "Рамка", "Бокс вокруг игрока",
         function() return Config.ESP.Box end, espSetter("Box"))
+    addToggle(espTab, "Уголки", "Рамка только из углов",
+        function() return Config.ESP.CornerBox end, espSetter("CornerBox"))
+    addToggle(espTab, "Заливка", "Полупрозрачная заливка бокса",
+        function() return Config.ESP.Fill end, espSetter("Fill"))
     addToggle(espTab, "Chams", "Подсветка модели игрока",
         function() return Config.ESP.Chams end, espSetter("Chams"))
+    addToggle(espTab, "Скелет", "Линии по костям игрока",
+        function() return Config.ESP.Skeleton end, espSetter("Skeleton"))
+    addToggle(espTab, "Линии", "Линия от центра экрана к игроку",
+        function() return Config.ESP.Tracer end, espSetter("Tracer"))
     addToggle(espTab, "Ники", "Имя игрока над головой",
         function() return Config.ESP.Name end, espSetter("Name"))
     addToggle(espTab, "ХП", "Полоска здоровья рядом с игроком",
         function() return Config.ESP.Health end, espSetter("Health"))
+    addToggle(espTab, "Дистанция", "Расстояние до игрока в метрах",
+        function() return Config.ESP.Distance end, espSetter("Distance"))
+    addToggle(espTab, "Круг на голове", "Кружок вокруг головы игрока",
+        function() return Config.ESP.HeadCircle end, espSetter("HeadCircle"))
+    addToggle(espTab, "Игнорировать союзников", "Не показывать игроков своей команды",
+        function() return Config.ESP.TeamCheck end, espSetter("TeamCheck"))
+
+    group(espTab, "Размеры и видимость")
+
+    addSlider(espTab, function() return Config.ESP.MaxDistance end, {
+        Title = "Макс. дистанция",
+        Desc = "0 — без ограничения (метры)",
+        Step = 50,
+        Value = { Min = 0, Max = 2000, Default = Config.ESP.MaxDistance },
+        Icons = { From = "radar", To = "radar" },
+        Callback = function(v)
+            Config.ESP.MaxDistance = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
+    addSlider(espTab, function() return Config.ESP.TextSize end, {
+        Title = "Размер текста",
+        Desc = "Размер ников и дистанции",
+        Step = 1,
+        Value = { Min = 8, Max = 28, Default = Config.ESP.TextSize },
+        Icons = { From = "type", To = "type" },
+        Callback = function(v)
+            Config.ESP.TextSize = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
+    addSlider(espTab, function() return Config.ESP.Transparency end, {
+        Title = "Видимость",
+        Desc = "1 — полностью, 0.1 — едва заметно",
+        Step = 0.05,
+        Value = { Min = 0.1, Max = 1, Default = Config.ESP.Transparency },
+        Icons = { From = "eye", To = "eye" },
+        Callback = function(v)
+            Config.ESP.Transparency = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
+    addSlider(espTab, function() return Config.ESP.ChamsTransparency end, {
+        Title = "Прозрачность Chams",
+        Desc = "0 — плотная заливка, 1 — прозрачная",
+        Step = 0.05,
+        Value = { Min = 0, Max = 1, Default = Config.ESP.ChamsTransparency },
+        Icons = { From = "palette", To = "palette" },
+        Callback = function(v)
+            Config.ESP.ChamsTransparency = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
+    group(espTab, "Цвета")
+
+    addColorpicker(espTab, "Цвет рамки", "Цвет бокса, уголков, заливки и круга",
+        function() return Config.ESP.BoxColor end,
+        function(c)
+            Config.ESP.BoxColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    addColorpicker(espTab, "Цвет Chams", "Цвет подсветки модели",
+        function() return Config.ESP.ChamsColor end,
+        function(c)
+            Config.ESP.ChamsColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    addColorpicker(espTab, "Цвет линий", "Цвет линии до игрока",
+        function() return Config.ESP.TracerColor end,
+        function(c)
+            Config.ESP.TracerColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    addColorpicker(espTab, "Цвет скелета", "Цвет костей игрока",
+        function() return Config.ESP.SkelColor end,
+        function(c)
+            Config.ESP.SkelColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
 
     ------------------------------------------------------------------ Aimbot
     local aimTab = Window:Tab({
@@ -492,6 +640,7 @@ function UI.init(ctx)
         function() return Config.Aim.Enabled end, aimSetter("Enabled"))
 
     addKeybind(aimTab, "Бинд Aimbot", "Клавиша включения и выключения Aimbot", "Aimbot")
+    addKeybind(aimTab, "Бинд активации", "Кнопка удержания/переключения наведения", "AimbotActivation")
 
     addToggle(aimTab, "Целиться в голову", "Включено — голова, выключено — корпус",
         function() return Config.Aim.TargetPart == "Head" end,
@@ -563,6 +712,13 @@ function UI.init(ctx)
             if ctx.onAimChanged then ctx.onAimChanged() end
         end,
     })
+
+    addColorpicker(aimTab, "Цвет круга FOV", "Цвет радиуса поиска цели",
+        function() return Config.Aim.FOVColor end,
+        function(c)
+            Config.Aim.FOVColor = c
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end)
 
     ------------------------------------------------------------------ Движение
     local moveTab = Window:Tab({
@@ -636,6 +792,14 @@ function UI.init(ctx)
     addToggle(moveTab, "Noclip", "Проходить сквозь стены",
         function() return Config.Extras.Noclip end, extraSetter("Noclip"))
 
+    group(moveTab, "Бинды")
+
+    addKeybind(moveTab, "Бинд скорости", "Вкл/выкл ускорение", "Speed")
+    addKeybind(moveTab, "Бинд прыжка", "Вкл/выкл усиленный прыжок", "Jump")
+    addKeybind(moveTab, "Бинд полёта", "Вкл/выкл полёт", "Fly")
+    addKeybind(moveTab, "Бинд noclip", "Вкл/выкл проход сквозь стены", "Noclip")
+    addKeybind(moveTab, "Бинд беск. прыжка", "Вкл/выкл бесконечный прыжок", "InfiniteJump")
+
     ------------------------------------------------------------------ Прочее
     local miscTab = Window:Tab({
         Title = "Прочее",
@@ -670,6 +834,12 @@ function UI.init(ctx)
             if ctx.onExtrasChanged then ctx.onExtrasChanged() end
         end,
     })
+
+    group(miscTab, "Бинды")
+
+    addKeybind(miscTab, "Бинд Fullbright", "Вкл/выкл максимальную яркость", "Fullbright")
+    addKeybind(miscTab, "Бинд NoFog", "Вкл/выкл отключение тумана", "NoFog")
+    addKeybind(miscTab, "Бинд Freecam", "Вкл/выкл свободную камеру", "Freecam")
 
     ------------------------------------------------------------------ Визуал
     local visualTab = Window:Tab({
@@ -721,6 +891,10 @@ function UI.init(ctx)
         end,
     })
 
+    group(visualTab, "Бинды")
+
+    addKeybind(visualTab, "Бинд частиц", "Вкл/выкл отключение частиц", "NoParticles")
+
     ------------------------------------------------------------------ Игрок
     local Players = game:GetService("Players")
     local LP = Players.LocalPlayer
@@ -743,6 +917,8 @@ function UI.init(ctx)
 
     addToggle(playerTab, "Anti-AFK", "Не даёт кикнуть за неактивность",
         function() return Config.Extras.AntiAFK end, extraSetter("AntiAFK"))
+
+    addKeybind(playerTab, "Бинд Anti-AFK", "Вкл/выкл Anti-AFK", "AntiAFK")
 
     playerTab:Button({
         Title = "Подбросить вверх",
@@ -831,19 +1007,6 @@ function UI.init(ctx)
         TextSize = 21,
         DescTextSize = 15,
     })
-
-    local function notify(title, content, icon)
-        if UI.Lib and type(UI.Lib.Notify) == "function" then
-            pcall(function()
-                UI.Lib:Notify({
-                    Title = title,
-                    Content = content,
-                    Icon = icon or "circle-info",
-                    Duration = 3,
-                })
-            end)
-        end
-    end
 
     local selectedConfig = nil
     local configInputEl = nil
@@ -1135,6 +1298,12 @@ function UI.Refresh()
             pcall(function() k.el:Set(val) end)
         end
     end
+    for _, cp in ipairs(UI.Colorpickers or {}) do
+        local val = cp.get()
+        if typeof(val) == "Color3" then
+            pcall(function() cp.el:Set(val) end)
+        end
+    end
     UI.Refreshing = false
 end
 
@@ -1162,6 +1331,7 @@ function UI.Destroy()
     UI.Toggles = {}
     UI.Sliders = {}
     UI.Keybinds = {}
+    UI.Colorpickers = {}
     UI.Refreshing = false
     local w = UI.Window
     UI.Window = nil
