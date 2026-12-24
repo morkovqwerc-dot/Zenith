@@ -146,7 +146,7 @@ function HUD.start(opts)
     local nameLabel = mk("TextLabel", {
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(16, 9),
-        Size = UDim2.new(1, -84, 0, 20),
+        Size = UDim2.new(1, -96, 0, 20),
         Font = Enum.Font.GothamBold,
         TextSize = 15,
         Text = "",
@@ -159,7 +159,7 @@ function HUD.start(opts)
     local userLabel = mk("TextLabel", {
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(16, 28),
-        Size = UDim2.new(1, -84, 0, 14),
+        Size = UDim2.new(1, -96, 0, 14),
         Font = Enum.Font.GothamMedium,
         TextSize = 11,
         Text = "",
@@ -172,7 +172,7 @@ function HUD.start(opts)
     local hpLabel = mk("TextLabel", {
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(16, 44),
-        Size = UDim2.new(1, -84, 0, 13),
+        Size = UDim2.new(1, -96, 0, 13),
         Font = Enum.Font.GothamMedium,
         TextSize = 11,
         Text = "HP",
@@ -185,7 +185,7 @@ function HUD.start(opts)
         BackgroundColor3 = THEME.dark.BarBg,
         BorderSizePixel = 0,
         Position = UDim2.fromOffset(16, 62),
-        Size = UDim2.new(1, -100, 0, 6),
+        Size = UDim2.new(1, -96, 0, 6),
         BackgroundTransparency = 1,
     }, card)
     addCorner(hpBg, 3)
@@ -268,16 +268,30 @@ function HUD.start(opts)
         end
     end
 
+    local KEY_LABELS = {
+        MouseButton1 = "ЛКМ", MouseButton2 = "ПКМ", MouseButton3 = "СКМ",
+        MouseButton4 = "MB4", MouseButton5 = "MB5",
+        MouseLeft = "ЛКМ", MouseRight = "ПКМ",
+    }
+
+    local function bindLabel(bind)
+        if not bind or not bind.key then return "ON" end
+        local key = nil
+        if HUD.Utils and HUD.Utils.keyName then
+            key = HUD.Utils.keyName(bind)
+        else
+            key = tostring(bind.key):match("([^%.]+)$")
+        end
+        if not key or key == "" or key == "KeyBind" then return "ON" end
+        return KEY_LABELS[key] or key
+    end
+
     local function collectActive()
         local cfg = HUD.Config
         local list = {}
         local function add(name, enabled, bind)
             if enabled then
-                local key = nil
-                if bind and HUD.Utils and HUD.Utils.keyName then
-                    key = HUD.Utils.keyName(bind)
-                end
-                table.insert(list, { name = name, key = key or "ON" })
+                table.insert(list, { name = name, key = bindLabel(bind) })
             end
         end
         add("Aimbot" .. ((cfg.Aim.Mode == "Silent") and " [Silent]" or ""), cfg.Aim.Enabled, cfg.Binds.Aimbot)

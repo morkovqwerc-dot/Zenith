@@ -286,15 +286,21 @@ local function makePaperTheme()
 end
 
 local function addToggle(parent, title, desc, get, set)
-    local el = parent:Toggle({
-        Title = title,
-        Desc = desc,
-        Value = get() and true or false,
-        Callback = function(v)
-            if UI.Destroyed then return end
-            set(v)
-        end,
-    })
+    local ok, el = pcall(function()
+        return parent:Toggle({
+            Title = title,
+            Desc = desc,
+            Value = get() and true or false,
+            Callback = function(v)
+                if UI.Destroyed then return end
+                set(v)
+            end,
+        })
+    end)
+    if not ok or not el then
+        warn("[Zenith] UI Toggle '" .. tostring(title) .. "': " .. tostring(el))
+        return nil
+    end
     table.insert(UI.Toggles, { el = el, get = get })
     return el
 end
@@ -631,6 +637,17 @@ function UI.init(ctx)
         end)
     end
 
+    -- Безопасное создание необязательных элементов: ошибка одного виджета
+    -- не должна ломать всё меню.
+    local function safe(parent, method, opts)
+        local fn = parent[method]
+        if type(fn) ~= "function" then return nil end
+        local ok, res = pcall(fn, parent, opts)
+        if ok then return res end
+        warn("[Zenith] UI " .. tostring(method) .. ": " .. tostring(res))
+        return nil
+    end
+
     local function refreshBindRow(entry)
         local full = entry.baseTitle .. "   [" .. bindDisplay(entry.get and entry.get() or nil) .. "]"
         local ok = false
@@ -759,9 +776,9 @@ function UI.init(ctx)
 
     local espBoxSec = espTab:Section({
         Title = "Боксы",
-        Desc = "Рамка, уголки, заливка, скругление, цвет и Glow",
+        Desc = "Рамка, уголки, заливка, скругление, цвет и Glow. Нажми, чтобы раскрыть",
         Icon = "layers",
-        Opened = false,
+        Opened = true,
     })
 
     addToggle(espBoxSec, "Рамка", "Бокс вокруг игрока",
@@ -794,7 +811,7 @@ function UI.init(ctx)
 
     local espInfoSec = espTab:Section({
         Title = "Информация",
-        Desc = "Ники, здоровье, дистанция, текст и фильтры",
+        Desc = "Ники, здоровье, дистанция, текст и фильтры. Нажми, чтобы раскрыть",
         Icon = "user",
         Opened = false,
     })
@@ -850,7 +867,7 @@ function UI.init(ctx)
 
     local espSkelSec = espTab:Section({
         Title = "Скелет и линии",
-        Desc = "Кости игрока, линия до цели и их цвета",
+        Desc = "Кости игрока, линия до цели и их цвета. Нажми, чтобы раскрыть",
         Icon = "move",
         Opened = false,
     })
@@ -876,9 +893,9 @@ function UI.init(ctx)
 
     local espChamsSec = espTab:Section({
         Title = "Chams",
-        Desc = "Подсветка модели игрока и прозрачность",
+        Desc = "Подсветка модели игрока и прозрачность. Нажми, чтобы раскрыть",
         Icon = "palette",
-        Opened = false,
+        Opened = true,
     })
 
     addToggle(espChamsSec, "Chams", "Подсветка модели игрока",
@@ -905,7 +922,7 @@ function UI.init(ctx)
 
     local espStyleSec = espTab:Section({
         Title = "Стиль и Glow",
-        Desc = "Свечение, RGB-радуга, прозрачность и общая видимость",
+        Desc = "Свечение, RGB-радуга, прозрачность и видимость. Нажми, чтобы раскрыть",
         Icon = "sparkles",
         Opened = false,
     })
@@ -1020,9 +1037,9 @@ function UI.init(ctx)
 
     local aimNavSec = aimTab:Section({
         Title = "Наведение",
-        Desc = "Клавиши, FOV, плавность, упреждение и выбор цели",
+        Desc = "Клавиши, FOV, плавность, упреждение и выбор цели. Нажми, чтобы раскрыть",
         Icon = "crosshair",
-        Opened = false,
+        Opened = true,
     })
 
     addKeybind(aimNavSec, "Бинд Aimbot", "Переключение Aimbot. Наведи и нажми СКМ, чтобы переназначить", "Aimbot")
@@ -1096,7 +1113,7 @@ function UI.init(ctx)
 
     local aimFocusSec = aimTab:Section({
         Title = "Фокус цели",
-        Desc = "Удерживает выбранную цель, даже если она вышла из круга FOV",
+        Desc = "Удерживает цель, даже если она вышла из круга FOV. Нажми, чтобы раскрыть",
         Icon = "target",
         Opened = false,
     })
@@ -1106,7 +1123,7 @@ function UI.init(ctx)
 
     local aimTrigSec = aimTab:Section({
         Title = "TriggerBot",
-        Desc = "Автоматический клик, когда цель попадает в маленький FOV",
+        Desc = "Автоклик, когда цель в маленьком FOV. Нажми, чтобы раскрыть",
         Icon = "zap",
         Opened = false,
     })
@@ -1140,7 +1157,7 @@ function UI.init(ctx)
 
     local aimFovSec = aimTab:Section({
         Title = "Круг FOV",
-        Desc = "Показ круга, 360°, толщина, прозрачность и цвет",
+        Desc = "Показ круга, 360°, толщина, прозрачность и цвет. Нажми, чтобы раскрыть",
         Icon = "focus",
         Opened = false,
     })

@@ -1,5 +1,5 @@
 return {
-    Version = "6.0",
+    Version = "6.1",
     Configs = {
         AutoLoad = true,
         AutoSave = true,

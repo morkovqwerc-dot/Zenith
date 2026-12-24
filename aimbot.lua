@@ -158,8 +158,8 @@ local function installSilentHook()
         if type(checkcaller) ~= "function" then return false end
         local mt = getrawmetatable(game)
         if type(mt) ~= "table" then return false end
-        local oldIndex = mt.__index
-        if type(oldIndex) ~= "function" then return false end
+        local origIndex = mt.__index
+        if type(origIndex) ~= "function" then return false end
         local mouse = LP:GetMouse()
         if not mouse then return false end
         local function ours()
@@ -171,7 +171,7 @@ local function installSilentHook()
             return okc and c
         end
 
-        local hookedIndex
+        local oldIndex = origIndex
         local newIndex = function(self, key)
             if not isCallerOurs() then
                 if self == mouse then
@@ -203,7 +203,7 @@ local function installSilentHook()
         end
         local okIndex, oldFn = pcall(hookmetamethod, game, "__index", newIndex)
         if not okIndex then return false end
-        hookedIndex = oldFn
+        if type(oldFn) == "function" then oldIndex = oldFn end
 
         -- namecall: ScreenPointToRay / ViewportPointToRay
         local okN = pcall(function()

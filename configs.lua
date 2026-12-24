@@ -220,6 +220,13 @@ local function applyBinds(data)
     end
 end
 
+-- Сброс таблицы на месте: модули могут держать ссылку на Config.Aim и т.п.,
+-- поэтому при загрузке конфига нельзя подменять таблицу целиком.
+local function resetTable(dst, src)
+    for k in pairs(dst) do dst[k] = nil end
+    for k, v in pairs(src) do dst[k] = deepCopy(v) end
+end
+
 local function applyData(data)
     local Config = Configs.Config
     -- Сначала сбрасываем каждую секцию к актуальным дефолтам текущей версии:
@@ -227,13 +234,15 @@ local function applyData(data)
     -- даже если их не было в старом сохранённом конфиге.
     for _, sec in ipairs({ "UI", "ESP", "Aim", "Extras" }) do
         if Configs.Defaults[sec] ~= nil then
-            Config[sec] = deepCopy(Configs.Defaults[sec])
+            if type(Config[sec]) ~= "table" then Config[sec] = {} end
+            resetTable(Config[sec], Configs.Defaults[sec])
             if type(data[sec]) == "table" then
                 mergeSection(Config[sec], data[sec], Configs.Defaults[sec])
             end
         end
     end
-    Config.Binds = deepCopy(Configs.Defaults.Binds or {})
+    if type(Config.Binds) ~= "table" then Config.Binds = {} end
+    resetTable(Config.Binds, Configs.Defaults.Binds or {})
     if type(data.Binds) == "table" then
         applyBinds(data)
     end
