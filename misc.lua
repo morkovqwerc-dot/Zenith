@@ -81,20 +81,20 @@ local function updateFreecam(dt)
         return d.X, d.Y
     end)
     if ok then mx, my = dx or 0, dy or 0 end
-    fc.Yaw -= mx * 0.004
+    fc.Yaw = fc.Yaw - mx * 0.004
     fc.Pitch = math.clamp(fc.Pitch - my * 0.004, -math.rad(85), math.rad(85))
 
     local rot = CFrame.fromEulerAnglesYXZ(fc.Pitch, fc.Yaw, 0)
     local move = Vector3.zero
-    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += rot.LookVector end
-    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= rot.LookVector end
-    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += rot.RightVector end
-    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= rot.RightVector end
-    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0, 1, 0) end
-    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0, 1, 0) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + rot.LookVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - rot.LookVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + rot.RightVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - rot.RightVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0, 1, 0) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0, 1, 0) end
     local speed = (Misc.cfg and Misc.cfg.FreecamSpeed) or 80
     if move.Magnitude > 0 then
-        fc.Pos += move.Unit * speed * math.max(dt or 0, 0)
+        fc.Pos = fc.Pos + move.Unit * speed * math.max(dt or 0, 0)
     end
     cam.CFrame = CFrame.new(fc.Pos) * rot
 end
