@@ -91,6 +91,8 @@ local Misc     = loadModule("misc")
 local Movement = loadModule("movement")
 local UI       = loadModule("ui")
 
+print(("Z load | v%s"):format(tostring(Config.Version)))
+
 ------------------------------------------------------------------------------
 -- Состояние / выгрузка
 ------------------------------------------------------------------------------
