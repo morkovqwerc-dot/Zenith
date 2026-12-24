@@ -1,5 +1,5 @@
 return {
-    Version = "5.7",
+    Version = "5.8",
     Configs = {
         AutoLoad = true,
         AutoSave = false,
@@ -22,11 +22,13 @@ return {
         TextSize = 14, Transparency = 1,
     },
     Aim = {
-        Enabled = false, FOV = 150, Smoothness = 0.25,
+        Enabled = false, Mode = "Normal", -- Normal / Silent
+        FOV = 150, Smoothness = 0.25,
         Prediction = 0.15, TargetPart = "Head",
         TeamCheck = true, ShowFOV = true, Activation = "Hold",
         VisibleOnly = false, MaxDistance = 0,
         FOVColor = Color3.fromRGB(255, 255, 255),
+        FOVThickness = 1, FOVTransparency = 0.5, FOVAlways = false,
     },
     Extras = {
         SpeedEnabled = false, SpeedValue = 32,

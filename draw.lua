@@ -7,23 +7,11 @@ local Players = game:GetService("Players")
 
 local Draw = {}
 
-local native = nil
+-- Всегда рисуем через GUI-эмулятор: нативный Drawing (Square/Line/Circle)
+-- в части экзекьюторов создаётся, но не отображается на экране — из-за этого
+-- пропадали боксы ESP. GUI-эмулятор работает везде.
 local backend = "gui"
-
-do
-    local ok, d = pcall(function() return Drawing end)
-    if ok and d ~= nil then
-        local okNew, test = pcall(function() return d.new("Square") end)
-        if okNew and test ~= nil then
-            pcall(function() test.Visible = false end)
-            pcall(function() test:Remove() end)
-            pcall(function() test:Destroy() end)
-            pcall(function() test:Delete() end)
-            native = d
-            backend = "drawing"
-        end
-    end
-end
+local native = nil
 
 --------------------------------------------------------------------------------
 -- GUI-эмулятор Drawing
@@ -217,21 +205,8 @@ end
 --------------------------------------------------------------------------------
 
 function Draw.new(class)
-    -- Текст всегда рисуем через GUI (TextLabel): нативный Drawing Text
-    -- в части экзекуторов не отображается вообще, из-за чего пропадали ники.
-    if tostring(class) == "Text" then
-        return newGuiObject("Text")
-    end
-    if backend == "drawing" and native ~= nil then
-        local ok, obj = pcall(function() return native.new(class) end)
-        if ok and obj ~= nil then
-            return obj
-        end
-        -- Нативный Drawing перестал создавать объекты (лимит/ошибка) —
-        -- переключаемся на GUI-эмулятор до конца сессии.
-        backend = "gui"
-    end
-    return newGuiObject(class)
+    -- Текст рисуем через GUI TextLabel, фигуры — через GUI-эмулятор.
+    return newGuiObject(tostring(class))
 end
 
 function Draw.getBackend()

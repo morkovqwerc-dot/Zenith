@@ -10,6 +10,7 @@ local UI = {
     Sliders = {},
     Keybinds = {},
     Colorpickers = {},
+    Dropdowns = {},
 }
 
 -- Закреплённый коммит WindUI: обновления библиотеки не поменяют вид меню.
@@ -306,6 +307,7 @@ function UI.init(ctx)
     UI.Sliders = {}
     UI.Keybinds = {}
     UI.Colorpickers = {}
+    UI.Dropdowns = {}
     UI.Refreshing = false
 
     local Config = ctx.Config
@@ -396,6 +398,11 @@ function UI.init(ctx)
             Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton1, isKb = false }
         elseif v == "MouseButton3" then
             Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton3, isKb = false }
+        elseif type(v) == "string" and v:match("^MouseButton%d+$") then
+            local okE, item = pcall(function() return Enum.UserInputType[v] end)
+            if okE and item then
+                Config.Binds[bindKey] = { key = item, isKb = false }
+            end
         else
             local kc = Enum.KeyCode[v]
             if kc then Config.Binds[bindKey] = { key = kc, isKb = true } end
@@ -424,6 +431,7 @@ function UI.init(ctx)
             table.insert(UI.Keybinds, {
                 el = el,
                 get = function() return bindName(Config.Binds[bindKey]) end,
+                set = function(v) setBind(bindKey, v) end,
             })
             -- WindUI меняет el.Value при выборе клавиши, но не зовёт Callback —
             -- ловим изменение значения и сохраняем бинд в Config.Binds.
@@ -452,6 +460,31 @@ function UI.init(ctx)
             table.insert(UI.Sliders, { el = el, get = getter })
         end
         return el
+    end
+
+    -- Дополнительные кнопки мыши (колесо/боковые): WindUI их не ловит при
+    -- выборе бинда, поэтому перехватываем сами, пока бинд в режиме выбора.
+    do
+        local extraMouse = {}
+        for _, n in ipairs({ "MouseButton3", "MouseButton4", "MouseButton5" }) do
+            local okE, item = pcall(function() return Enum.UserInputType[n] end)
+            if okE and item then extraMouse[item] = n end
+        end
+        local UIS = game:GetService("UserInputService")
+        UIS.InputBegan:Connect(function(input)
+            local name = extraMouse[input.UserInputType]
+            if not name then return end
+            for _, k in ipairs(UI.Keybinds or {}) do
+                local el = k.el
+                if el and el.Picking then
+                    if k.set then k.set(name) end
+                    pcall(function()
+                        el:Set(name)
+                        el.Picking = false
+                    end)
+                end
+            end
+        end)
     end
 
     local function addColorpicker(parent, title, desc, getter, setter)
@@ -636,11 +669,38 @@ function UI.init(ctx)
         end
     end
 
+    local aimModes = {
+        { Title = "Обычный", Icon = "crosshair" },
+        { Title = "Silent Aim", Icon = "target" },
+    }
+    local function aimModeOption(mode)
+        if mode == "Silent" then return aimModes[2] end
+        return aimModes[1]
+    end
+
+    local aimModeDropdown = safe(aimTab, "Dropdown", {
+        Title = "Режим аимбота",
+        Desc = "Обычный двигает камеру, Silent Aim подменяет точку попадания без движения камеры",
+        Values = aimModes,
+        Value = aimModeOption(Config.Aim.Mode),
+        Callback = function(option)
+            local title = type(option) == "table" and option.Title or tostring(option)
+            Config.Aim.Mode = (title == "Silent Aim" or title == "Silent") and "Silent" or "Normal"
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end,
+    })
+    if aimModeDropdown then
+        table.insert(UI.Dropdowns, {
+            el = aimModeDropdown,
+            get = function() return aimModeOption(Config.Aim.Mode) end,
+        })
+    end
+
     addToggle(aimTab, "Aimbot включён", "Наводиться на цель при активации",
         function() return Config.Aim.Enabled end, aimSetter("Enabled"))
 
     addKeybind(aimTab, "Бинд Aimbot", "Клавиша включения и выключения Aimbot", "Aimbot")
-    addKeybind(aimTab, "Бинд активации", "Кнопка удержания/переключения наведения", "AimbotActivation")
+    addKeybind(aimTab, "Кнопка работы", "Активация наведения (по умолчанию ПКМ) — можно ПКМ/ЛКМ/колесо/боковые кнопки мыши", "AimbotActivation")
 
     addToggle(aimTab, "Целиться в голову", "Включено — голова, выключено — корпус",
         function() return Config.Aim.TargetPart == "Head" end,
@@ -719,6 +779,35 @@ function UI.init(ctx)
             Config.Aim.FOVColor = c
             if ctx.onAimChanged then ctx.onAimChanged() end
         end)
+
+    group(aimTab, "Круг FOV")
+
+    addToggle(aimTab, "Круг FOV всегда", "Показывать круг даже без активации",
+        function() return Config.Aim.FOVAlways end, aimSetter("FOVAlways"))
+
+    addSlider(aimTab, function() return Config.Aim.FOVThickness or 1 end, {
+        Title = "Толщина круга",
+        Desc = "Толщина линии круга FOV",
+        Step = 1,
+        Value = { Min = 1, Max = 6, Default = Config.Aim.FOVThickness or 1 },
+        Icons = { From = "focus", To = "focus" },
+        Callback = function(v)
+            Config.Aim.FOVThickness = v
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end,
+    })
+
+    addSlider(aimTab, function() return Config.Aim.FOVTransparency or 0.5 end, {
+        Title = "Прозрачность круга",
+        Desc = "0 — сплошной, 1 — невидимый",
+        Step = 0.05,
+        Value = { Min = 0, Max = 1, Default = Config.Aim.FOVTransparency or 0.5 },
+        Icons = { From = "eye", To = "eye" },
+        Callback = function(v)
+            Config.Aim.FOVTransparency = v
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end,
+    })
 
     ------------------------------------------------------------------ Движение
     local moveTab = Window:Tab({
@@ -1304,6 +1393,15 @@ function UI.Refresh()
             pcall(function() cp.el:Set(val) end)
         end
     end
+    for _, d in ipairs(UI.Dropdowns or {}) do
+        local val = d.get()
+        if val ~= nil and d.el.Value ~= val then
+            pcall(function() d.el:Select(val) end)
+            pcall(function()
+                if type(d.el.Display) == "function" then d.el:Display() end
+            end)
+        end
+    end
     UI.Refreshing = false
 end
 
@@ -1332,6 +1430,7 @@ function UI.Destroy()
     UI.Sliders = {}
     UI.Keybinds = {}
     UI.Colorpickers = {}
+    UI.Dropdowns = {}
     UI.Refreshing = false
     local w = UI.Window
     UI.Window = nil

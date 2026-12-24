@@ -288,9 +288,7 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
     if unloaded then return end
     -- Клики мыши обрабатываем даже при gameProcessed: в шутерах ПКМ занята
     -- прицеливанием/камерой, и раньше аимбот из-за этого вообще не включался.
-    local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.MouseButton2
-        or input.UserInputType == Enum.UserInputType.MouseButton3
+    local isMouse = tostring(input.UserInputType):match("MouseButton") ~= nil
     if gameProcessed and not isMouse then return end
 
     if Config.Aim.Enabled and Utils.isBindHit(input, Config.Binds.AimbotActivation) then
