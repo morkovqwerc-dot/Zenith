@@ -542,6 +542,113 @@ function UI.init(ctx)
         end,
     })
 
+    ------------------------------------------------------------------ Движение
+    local moveTab = Window:Tab({
+        Title = "Движение",
+        Desc = "Скорость, прыжок, полёт",
+        Icon = "move",
+        IconColor = Color3.fromHex("#D4D4D8"),
+        IconShape = "Square",
+        Border = true,
+    })
+
+    moveTab:Section({
+        Title = "Движение",
+        Desc = "Скорость, прыжок, полёт и noclip.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
+
+    local function extraSetter(key)
+        return function(v)
+            Config.Extras[key] = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end
+    end
+
+    addToggle(moveTab, "Скорость", "Ускорять персонажа",
+        function() return Config.Extras.SpeedEnabled end, extraSetter("SpeedEnabled"))
+    moveTab:Slider({
+        Title = "Скорость ходьбы",
+        Desc = "Обычная — 16",
+        Step = 2,
+        Value = { Min = 16, Max = 300, Default = Config.Extras.SpeedValue },
+        Icons = { From = "gauge", To = "gauge" },
+        Callback = function(v)
+            Config.Extras.SpeedValue = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end,
+    })
+
+    addToggle(moveTab, "Прыжок", "Усилить прыжок",
+        function() return Config.Extras.JumpEnabled end, extraSetter("JumpEnabled"))
+    moveTab:Slider({
+        Title = "Сила прыжка",
+        Desc = "Обычная — 50",
+        Step = 10,
+        Value = { Min = 50, Max = 500, Default = Config.Extras.JumpValue },
+        Icons = { From = "move", To = "move" },
+        Callback = function(v)
+            Config.Extras.JumpValue = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end,
+    })
+
+    addToggle(moveTab, "Бесконечный прыжок", "Прыгать даже в воздухе",
+        function() return Config.Extras.InfiniteJump end, extraSetter("InfiniteJump"))
+
+    addToggle(moveTab, "Полёт", "WASD + Space/Ctrl",
+        function() return Config.Extras.Fly end, extraSetter("Fly"))
+    moveTab:Slider({
+        Title = "Скорость полёта",
+        Desc = "Скорость движения в полёте",
+        Step = 5,
+        Value = { Min = 10, Max = 300, Default = Config.Extras.FlySpeed },
+        Icons = { From = "move", To = "move" },
+        Callback = function(v)
+            Config.Extras.FlySpeed = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end,
+    })
+
+    addToggle(moveTab, "Noclip", "Проходить сквозь стены",
+        function() return Config.Extras.Noclip end, extraSetter("Noclip"))
+
+    ------------------------------------------------------------------ Прочее
+    local miscTab = Window:Tab({
+        Title = "Прочее",
+        Desc = "Свет, туман, камера",
+        Icon = "sparkles",
+        IconColor = Color3.fromHex("#D4D4D8"),
+        IconShape = "Square",
+        Border = true,
+    })
+
+    miscTab:Section({
+        Title = "Прочее",
+        Desc = "Освещение, туман и свободная камера.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
+
+    addToggle(miscTab, "Fullbright", "Максимальная яркость",
+        function() return Config.Extras.Fullbright end, extraSetter("Fullbright"))
+    addToggle(miscTab, "NoFog", "Убрать туман",
+        function() return Config.Extras.NoFog end, extraSetter("NoFog"))
+    addToggle(miscTab, "Freecam", "Свободная камера: WASD + мышь, Space/Ctrl",
+        function() return Config.Extras.Freecam end, extraSetter("Freecam"))
+    miscTab:Slider({
+        Title = "Скорость Freecam",
+        Desc = "Скорость свободной камеры",
+        Step = 10,
+        Value = { Min = 20, Max = 400, Default = Config.Extras.FreecamSpeed or 80 },
+        Icons = { From = "move", To = "move" },
+        Callback = function(v)
+            Config.Extras.FreecamSpeed = v
+            if ctx.onExtrasChanged then ctx.onExtrasChanged() end
+        end,
+    })
+
     ------------------------------------------------------------------ Настройки
     local settingsTab = Window:Tab({
         Title = "Настройки",

@@ -1,5 +1,5 @@
 return {
-    Version = "5.2",
+    Version = "5.3",
     UI = {
         Theme = "Ink", -- Ink (чёрная) / Paper (светлая)
     },
@@ -28,6 +28,7 @@ return {
         Fly = false, FlySpeed = 50,
         Noclip = false, InfiniteJump = false,
         Fullbright = false, NoFog = false, Freecam = false,
+        FreecamSpeed = 80,
     },
     Binds = {
         ToggleUI = {key = Enum.KeyCode.Insert, isKb = true},
@@ -38,6 +39,9 @@ return {
         Jump = {key = nil, isKb = true},
         Fly = {key = nil, isKb = true},
         Noclip = {key = nil, isKb = true},
+        InfiniteJump = {key = nil, isKb = true},
         Freecam = {key = nil, isKb = true},
+        Fullbright = {key = nil, isKb = true},
+        NoFog = {key = nil, isKb = true},
     },
 }

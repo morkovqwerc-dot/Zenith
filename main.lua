@@ -124,6 +124,8 @@ unload = function()
 
     pcall(function() Aimbot.stop() end)
     pcall(function() ESP.clear(Config.ESP) end)
+    if Movement and Movement.stop then pcall(Movement.stop) end
+    if Misc and Misc.stop then pcall(Misc.stop) end
     if UI and UI.Destroy then pcall(UI.Destroy) end
 
     if GENV.Zenith and GENV.Zenith.Unload == unload then
@@ -198,6 +200,14 @@ local function onAimChanged()
     if UI and UI.Refresh then UI.Refresh() end
 end
 
+local function applyExtras()
+    if unloaded then return end
+    if Movement and Movement.apply then pcall(Movement.apply, Config.Extras) end
+    if Misc and Misc.apply then pcall(Misc.apply, Config.Extras) end
+    if UI and UI.Refresh then UI.Refresh() end
+end
+applyExtras()
+
 ------------------------------------------------------------------------------
 -- Меню
 ------------------------------------------------------------------------------
@@ -209,6 +219,7 @@ if UI and UI.init then
         httpGet      = httpGet,
         onESPChanged = applyESP,
         onAimChanged = onAimChanged,
+        onExtrasChanged = applyExtras,
         onUnload     = unload,
     })
     if not ok then
@@ -239,13 +250,15 @@ local extrasMap = {
     Jump    = "JumpEnabled",
     Fly     = "Fly",
     Noclip  = "Noclip",
+    InfiniteJump = "InfiniteJump",
     Freecam = "Freecam",
+    Fullbright = "Fullbright",
+    NoFog   = "NoFog",
 }
 for name, field in pairs(extrasMap) do
     bindActions[name] = function()
         Config.Extras[field] = not Config.Extras[field]
-        if Movement and Movement.refresh then Movement.refresh(Config.Extras) end
-        if UI and UI.Refresh then UI.Refresh() end
+        applyExtras()
     end
 end
 
@@ -288,8 +301,11 @@ GENV.Zenith = {
     Config   = Config,
     ESP      = ESP,
     Aimbot   = Aimbot,
+    Movement = Movement,
+    Misc     = Misc,
     Utils    = Utils,
     UI       = UI,
     applyESP = applyESP,
+    applyExtras = applyExtras,
     Unload   = unload,
 }
