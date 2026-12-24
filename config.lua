@@ -1,5 +1,10 @@
 return {
-    Version = "5.4",
+    Version = "5.5",
+    Configs = {
+        AutoLoad = true,
+        AutoSave = false,
+        Last = "",
+    },
     UI = {
         Theme = "Ink", -- Ink (чёрная) / Paper (светлая)
     },

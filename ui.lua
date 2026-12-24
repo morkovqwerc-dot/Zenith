@@ -7,6 +7,8 @@ local UI = {
     Visible = false,
     Destroyed = false,
     Toggles = {},
+    Sliders = {},
+    Keybinds = {},
 }
 
 -- Закреплённый коммит WindUI: обновления библиотеки не поменяют вид меню.
@@ -300,10 +302,14 @@ function UI.init(ctx)
     UI.Destroyed = false
     UI.Visible = false
     UI.Toggles = {}
+    UI.Sliders = {}
+    UI.Keybinds = {}
+    UI.Refreshing = false
 
     local Config = ctx.Config
     configRef = Config
     Config.UI = Config.UI or {}
+    Config.Configs = Config.Configs or {}
     if not THEMES[Config.UI.Theme] then Config.UI.Theme = "Ink" end
 
     local httpGet = ctx.httpGet or function(url) return game:HttpGet(url) end
@@ -399,12 +405,28 @@ function UI.init(ctx)
     end
 
     local function addKeybind(parent, title, desc, bindKey)
-        return safe(parent, "Keybind", {
+        local el = safe(parent, "Keybind", {
             Title = title,
             Desc = desc,
             Value = bindName(Config.Binds[bindKey]),
             Callback = function(v) setBind(bindKey, v) end,
         })
+        if el then
+            table.insert(UI.Keybinds, {
+                el = el,
+                get = function() return bindName(Config.Binds[bindKey]) end,
+            })
+        end
+        return el
+    end
+
+    local function addSlider(parent, getter, opts)
+        opts.Get = getter
+        local el = safe(parent, "Slider", opts)
+        if el then
+            table.insert(UI.Sliders, { el = el, get = getter })
+        end
+        return el
     end
 
     ------------------------------------------------------------------ ESP
@@ -494,7 +516,7 @@ function UI.init(ctx)
             if ctx.onAimChanged then ctx.onAimChanged() end
         end)
 
-    aimTab:Slider({
+    addSlider(aimTab, function() return Config.Aim.FOV end, {
         Title = "FOV",
         Desc = "Радиус поиска цели",
         Step = 5,
@@ -506,7 +528,7 @@ function UI.init(ctx)
         end,
     })
 
-    aimTab:Slider({
+    addSlider(aimTab, function() return Config.Aim.Smoothness end, {
         Title = "Smoothness",
         Desc = "Плавность наведения: 1 — мгновенно",
         Step = 0.05,
@@ -518,7 +540,7 @@ function UI.init(ctx)
         end,
     })
 
-    aimTab:Slider({
+    addSlider(aimTab, function() return Config.Aim.Prediction end, {
         Title = "Prediction",
         Desc = "Упреждение по скорости цели",
         Step = 0.01,
@@ -530,7 +552,7 @@ function UI.init(ctx)
         end,
     })
 
-    aimTab:Slider({
+    addSlider(aimTab, function() return Config.Aim.MaxDistance end, {
         Title = "Макс. дистанция",
         Desc = "0 — без ограничения (метры)",
         Step = 10,
@@ -568,7 +590,7 @@ function UI.init(ctx)
 
     addToggle(moveTab, "Скорость", "Ускорять персонажа",
         function() return Config.Extras.SpeedEnabled end, extraSetter("SpeedEnabled"))
-    moveTab:Slider({
+    addSlider(moveTab, function() return Config.Extras.SpeedValue end, {
         Title = "Скорость ходьбы",
         Desc = "Обычная — 16",
         Step = 2,
@@ -582,7 +604,7 @@ function UI.init(ctx)
 
     addToggle(moveTab, "Прыжок", "Усилить прыжок",
         function() return Config.Extras.JumpEnabled end, extraSetter("JumpEnabled"))
-    moveTab:Slider({
+    addSlider(moveTab, function() return Config.Extras.JumpValue end, {
         Title = "Сила прыжка",
         Desc = "Обычная — 50",
         Step = 10,
@@ -599,7 +621,7 @@ function UI.init(ctx)
 
     addToggle(moveTab, "Полёт", "WASD + Space/Ctrl",
         function() return Config.Extras.Fly end, extraSetter("Fly"))
-    moveTab:Slider({
+    addSlider(moveTab, function() return Config.Extras.FlySpeed end, {
         Title = "Скорость полёта",
         Desc = "Скорость движения в полёте",
         Step = 5,
@@ -637,7 +659,7 @@ function UI.init(ctx)
         function() return Config.Extras.NoFog end, extraSetter("NoFog"))
     addToggle(miscTab, "Freecam", "Свободная камера: WASD + мышь, Space/Ctrl",
         function() return Config.Extras.Freecam end, extraSetter("Freecam"))
-    miscTab:Slider({
+    addSlider(miscTab, function() return Config.Extras.FreecamSpeed or 80 end, {
         Title = "Скорость Freecam",
         Desc = "Скорость свободной камеры",
         Step = 10,
@@ -666,7 +688,7 @@ function UI.init(ctx)
         DescTextSize = 15,
     })
 
-    visualTab:Slider({
+    addSlider(visualTab, function() return Config.Extras.CameraFOV or 70 end, {
         Title = "FOV камеры",
         Desc = "Угол обзора (обычный — 70)",
         Step = 1,
@@ -687,7 +709,7 @@ function UI.init(ctx)
 
     addToggle(visualTab, "Фиксировать время", "Задать время суток вручную",
         function() return Config.Extras.TimeEnabled end, extraSetter("TimeEnabled"))
-    visualTab:Slider({
+    addSlider(visualTab, function() return Config.Extras.ClockTime or 14 end, {
         Title = "Время",
         Desc = "0 — полночь, 12 — полдень, 24 — полночь",
         Step = 0.5,
@@ -791,6 +813,245 @@ function UI.init(ctx)
         })
     end
 
+    ------------------------------------------------------------------ Конфиги
+    local ConfigsLib = ctx.Configs
+
+    local configsTab = Window:Tab({
+        Title = "Конфиги",
+        Desc = "Сохранение и загрузка настроек",
+        Icon = "folder-open-bold",
+        IconColor = Color3.fromHex("#D4D4D8"),
+        IconShape = "Square",
+        Border = true,
+    })
+
+    configsTab:Section({
+        Title = "Конфиги",
+        Desc = "Сохраняй наборы настроек и загружай их в один клик.",
+        TextSize = 21,
+        DescTextSize = 15,
+    })
+
+    local function notify(title, content, icon)
+        if UI.Lib and type(UI.Lib.Notify) == "function" then
+            pcall(function()
+                UI.Lib:Notify({
+                    Title = title,
+                    Content = content,
+                    Icon = icon or "circle-info",
+                    Duration = 3,
+                })
+            end)
+        end
+    end
+
+    local selectedConfig = nil
+    local configInputEl = nil
+
+    local function cfgListValues()
+        local vals = {}
+        if ConfigsLib and ConfigsLib.getList then
+            local ok, list = pcall(ConfigsLib.getList)
+            if ok and type(list) == "table" then
+                for _, name in ipairs(list) do
+                    table.insert(vals, { Title = name, Icon = "file-bold" })
+                end
+            end
+        end
+        return vals
+    end
+
+    local configDropdown = safe(configsTab, "Dropdown", {
+        Title = "Сохранённые конфиги",
+        Desc = "Выбери конфиг для загрузки или удаления",
+        Values = cfgListValues(),
+        Callback = function(option)
+            local name = type(option) == "table" and option.Title or tostring(option)
+            selectedConfig = name
+            if configInputEl and type(configInputEl.Set) == "function" then
+                pcall(function() configInputEl:Set(name) end)
+            end
+        end,
+    })
+
+    local function refreshConfigs(keep)
+        if ConfigsLib and keep and ConfigsLib.has and not ConfigsLib.has(keep) then
+            selectedConfig = nil
+        end
+        if not configDropdown then return end
+        local vals = cfgListValues()
+        pcall(function() configDropdown:Refresh(vals) end)
+    end
+
+    configInputEl = safe(configsTab, "Input", {
+        Title = "Имя конфига",
+        Desc = "Куда сохранить текущие настройки",
+        Placeholder = "например, main",
+        Value = selectedConfig or "",
+        Callback = function(v)
+            selectedConfig = v
+        end,
+    })
+
+    local function targetName()
+        local name = nil
+        if configInputEl and type(configInputEl.Value) == "string" and configInputEl.Value ~= "" then
+            name = configInputEl.Value
+        end
+        if not name or name == "" then
+            name = selectedConfig
+        end
+        if type(name) == "string" then
+            name = name:match("^%s*(.-)%s*$")
+        end
+        return name or ""
+    end
+
+    safe(configsTab, "Button", {
+        Title = "Сохранить конфиг",
+        Desc = "Сохранить текущие настройки под этим именем",
+        Icon = "diskette-bold",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            if not ConfigsLib then
+                notify("Конфиги", "Модуль конфигов не загружен", "triangle-alert")
+                return
+            end
+            local name = targetName()
+            if name == "" then
+                notify("Конфиги", "Введи имя конфига", "triangle-alert")
+                return
+            end
+            local ok, res = ConfigsLib.save(name)
+            if ok then
+                selectedConfig = res
+                if configInputEl and type(configInputEl.Set) == "function" then
+                    pcall(function() configInputEl:Set(res) end)
+                end
+                refreshConfigs(res)
+                notify("Конфиги", "Сохранено: " .. tostring(res), "circle-check")
+            else
+                notify("Конфиги", tostring(res), "triangle-alert")
+            end
+        end,
+    })
+
+    safe(configsTab, "Button", {
+        Title = "Загрузить конфиг",
+        Desc = "Применить настройки выбранного конфига",
+        Icon = "hard-drive-download",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            if not ConfigsLib then
+                notify("Конфиги", "Модуль конфигов не загружен", "triangle-alert")
+                return
+            end
+            local name = targetName()
+            if name == "" then
+                notify("Конфиги", "Выбери конфиг из списка", "triangle-alert")
+                return
+            end
+            local ok, res = ConfigsLib.load(name)
+            if ok then
+                -- загрузка могла поменять тему и любые настройки
+                if UI.SetTheme then
+                    pcall(function() UI.SetTheme((Config.UI and Config.UI.Theme) or "Ink") end)
+                end
+                selectedConfig = name
+                refreshConfigs(name)
+                notify("Конфиги", "Загружено: " .. tostring(name), "circle-check")
+            else
+                notify("Конфиги", tostring(res), "triangle-alert")
+            end
+        end,
+    })
+
+    safe(configsTab, "Button", {
+        Title = "Удалить конфиг",
+        Desc = "Удалить выбранный конфиг",
+        Icon = "trash-2",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            if not ConfigsLib then
+                notify("Конфиги", "Модуль конфигов не загружен", "triangle-alert")
+                return
+            end
+            local name = targetName()
+            if name == "" then
+                notify("Конфиги", "Выбери конфиг из списка", "triangle-alert")
+                return
+            end
+            local ok, res = ConfigsLib.delete(name)
+            if ok then
+                selectedConfig = nil
+                if configInputEl and type(configInputEl.Set) == "function" then
+                    pcall(function() configInputEl:Set("") end)
+                end
+                refreshConfigs()
+                notify("Конфиги", "Удалено: " .. tostring(name), "circle-check")
+            else
+                notify("Конфиги", tostring(res), "triangle-alert")
+            end
+        end,
+    })
+
+    safe(configsTab, "Button", {
+        Title = "Обновить список",
+        Desc = "Перечитать список сохранённых конфигов",
+        Icon = "refresh-cw",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            refreshConfigs(selectedConfig)
+            notify("Конфиги", "Список обновлён", "circle-info")
+        end,
+    })
+
+    safe(configsTab, "Button", {
+        Title = "Сбросить настройки",
+        Desc = "Вернуть все настройки к стандартным значениям",
+        Icon = "refresh-ccw",
+        IconAlign = "Left",
+        Justify = "Center",
+        Callback = function()
+            if not ConfigsLib then
+                notify("Конфиги", "Модуль конфигов не загружен", "triangle-alert")
+                return
+            end
+            local ok, res = ConfigsLib.reset()
+            if ok then
+                if UI.SetTheme then
+                    pcall(function() UI.SetTheme((Config.UI and Config.UI.Theme) or "Ink") end)
+                end
+                refreshConfigs(selectedConfig)
+                notify("Конфиги", "Настройки сброшены", "circle-check")
+            else
+                notify("Конфиги", tostring(res), "triangle-alert")
+            end
+        end,
+    })
+
+    group(configsTab, "Автоматизация")
+
+    addToggle(configsTab, "Автозагрузка", "Загружать последний конфиг при запуске скрипта",
+        function() return Config.Configs and Config.Configs.AutoLoad end,
+        function(v)
+            Config.Configs = Config.Configs or {}
+            Config.Configs.AutoLoad = v
+            if ConfigsLib and ConfigsLib.saveSettings then pcall(ConfigsLib.saveSettings) end
+        end)
+
+    addToggle(configsTab, "Автосохранение", "Сохранять последний конфиг при выгрузке скрипта",
+        function() return Config.Configs and Config.Configs.AutoSave end,
+        function(v)
+            Config.Configs = Config.Configs or {}
+            Config.Configs.AutoSave = v
+            if ConfigsLib and ConfigsLib.saveSettings then pcall(ConfigsLib.saveSettings) end
+        end)
+
     ------------------------------------------------------------------ Настройки
     local settingsTab = Window:Tab({
         Title = "Настройки",
@@ -853,6 +1114,8 @@ function UI.SetTheme(key)
 end
 
 function UI.Refresh()
+    if UI.Refreshing then return end
+    UI.Refreshing = true
     for _, t in ipairs(UI.Toggles) do
         local val = t.get() and true or false
         if t.el.Value ~= val then
@@ -860,6 +1123,19 @@ function UI.Refresh()
             pcall(function() t.el:Set(val, false, true) end)
         end
     end
+    for _, s in ipairs(UI.Sliders or {}) do
+        local val = s.get()
+        if type(val) == "number" then
+            pcall(function() s.el:Set(val) end)
+        end
+    end
+    for _, k in ipairs(UI.Keybinds or {}) do
+        local val = k.get()
+        if type(val) == "string" then
+            pcall(function() k.el:Set(val) end)
+        end
+    end
+    UI.Refreshing = false
 end
 
 function UI.Show()
@@ -884,6 +1160,9 @@ function UI.Destroy()
     UI.Destroyed = true
     UI.Visible = false
     UI.Toggles = {}
+    UI.Sliders = {}
+    UI.Keybinds = {}
+    UI.Refreshing = false
     local w = UI.Window
     UI.Window = nil
     if w then

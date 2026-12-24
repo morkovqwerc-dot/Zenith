@@ -91,6 +91,13 @@ local Misc     = loadModule("misc")
 local Movement = loadModule("movement")
 local Draw     = loadModule("draw")
 local UI       = loadModule("ui")
+local Configs  = loadModule("configs")
+
+-- Система конфигов: запоминаем схему и подтягиваем последний конфиг до запуска модулей
+if Configs then
+    pcall(Configs.init, Config)
+    pcall(Configs.autoLoad)
+end
 
 -- Рендер: нативный Drawing, а если его нет/кончился лимит — GUI-эмулятор.
 if Draw then
@@ -116,6 +123,8 @@ local unload
 unload = function()
     if unloaded then return end
     unloaded = true
+
+    if Configs and Configs.autoSave then pcall(Configs.autoSave) end
 
     for _, c in ipairs(connections) do
         pcall(function() c:Disconnect() end)
@@ -208,12 +217,23 @@ local function applyExtras()
 end
 applyExtras()
 
+-- После загрузки конфига из UI применяем всё на лету
+if Configs then
+    Configs.onApply = function()
+        applyESP()
+        onAimChanged()
+        applyExtras()
+        if UI and UI.Refresh then UI.Refresh() end
+    end
+end
+
 ------------------------------------------------------------------------------
 -- Меню
 ------------------------------------------------------------------------------
 if UI and UI.init then
     local ok, err = pcall(UI.init, {
         Config       = Config,
+        Configs      = Configs,
         Version      = Config.Version,
         ToggleKey    = Utils.keyName(Config.Binds.ToggleUI),
         httpGet      = httpGet,
@@ -307,6 +327,7 @@ GENV.Zenith = {
     Misc     = Misc,
     Utils    = Utils,
     UI       = UI,
+    Configs  = Configs,
     applyESP = applyESP,
     applyExtras = applyExtras,
     Unload   = unload,
