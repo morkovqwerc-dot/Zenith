@@ -104,6 +104,11 @@ local function newGuiObject(class)
         node.TextColor3 = Color3.new(1, 1, 1)
         node.TextXAlignment = Enum.TextXAlignment.Center
         node.TextYAlignment = Enum.TextYAlignment.Center
+        node.TextWrapped = false
+        node.TextScaled = false
+        node.RichText = false
+        node.ClipsDescendants = false
+        node.ZIndex = 1000
         node.Visible = false
         node.Parent = parent
     else
@@ -163,16 +168,17 @@ local function newGuiObject(class)
             end
         elseif kind == "Text" then
             local pos = state.Position or Vector2.zero
-            local ts = math.max(state.Size or 14, 1)
+            local ts = math.max(tonumber(state.Size) or 14, 8)
+            local text = tostring(state.Text or "")
             node.Position = UDim2.fromOffset(pos.X, pos.Y)
-            node.Size = UDim2.fromOffset(800, ts * 2 + 4)
-            node.Text = tostring(state.Text or "")
+            node.Size = UDim2.fromOffset(800, ts * 2 + 8)
+            node.Text = text
             node.TextSize = ts
             node.TextColor3 = col
-            node.TextTransparency = tr
+            node.TextTransparency = math.clamp(tr, 0, 1)
             node.TextStrokeTransparency = state.Outline and 0 or 1
             node.TextStrokeColor3 = state.OutlineColor or Color3.new(0, 0, 0)
-            node.Visible = vis
+            node.Visible = vis and text ~= ""
         end
     end
 
@@ -211,6 +217,11 @@ end
 --------------------------------------------------------------------------------
 
 function Draw.new(class)
+    -- Текст всегда рисуем через GUI (TextLabel): нативный Drawing Text
+    -- в части экзекуторов не отображается вообще, из-за чего пропадали ники.
+    if tostring(class) == "Text" then
+        return newGuiObject("Text")
+    end
     if backend == "drawing" and native ~= nil then
         local ok, obj = pcall(function() return native.new(class) end)
         if ok and obj ~= nil then

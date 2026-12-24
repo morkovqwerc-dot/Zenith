@@ -284,6 +284,9 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         n.Text = player.Name
         n.Size = textSize
         n.Position = Vector2.new(px + w / 2, py - textSize - 2)
+        n.Color = Color3.fromRGB(255, 255, 255)
+        n.Outline = true
+        n.OutlineColor = Color3.new(0, 0, 0)
         n.Transparency = tr
         n.Visible = true
     end
