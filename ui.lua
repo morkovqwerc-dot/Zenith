@@ -366,6 +366,27 @@ function UI.init(ctx)
         return parent:Section({ Title = title, TextSize = groupLabel.TextSize })
     end
 
+    local function bindName(b)
+        if type(b) == "table" and b.key then
+            local ok, name = pcall(function() return b.key.Name end)
+            if ok and name then return name end
+        end
+        return "None"
+    end
+
+    local function setBind(bindKey, v)
+        if not v or v == "None" or v == "" then
+            Config.Binds[bindKey] = { key = nil, isKb = true }
+        elseif v == "MouseRight" then
+            Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton2, isKb = false }
+        elseif v == "MouseLeft" then
+            Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton1, isKb = false }
+        else
+            local kc = Enum.KeyCode[v]
+            if kc then Config.Binds[bindKey] = { key = kc, isKb = true } end
+        end
+    end
+
     ------------------------------------------------------------------ ESP
     local espTab = Window:Tab({
         Title = "ESP",
@@ -393,6 +414,13 @@ function UI.init(ctx)
     addToggle(espTab, "ESP включён", "Показывать игроков на экране",
         function() return Config.ESP.Enabled end, espSetter("Enabled"))
 
+    espTab:Keybind({
+        Title = "Бинд ESP",
+        Desc = "Включить или выключить ESP",
+        Value = bindName(Config.Binds.ESP),
+        Callback = function(v) setBind("ESP", v) end,
+    })
+
     group(espTab, "Отрисовка")
 
     addToggle(espTab, "Рамка", nil, function() return Config.ESP.Box end, espSetter("Box"))
@@ -415,12 +443,70 @@ function UI.init(ctx)
         end,
     })
 
+    espTab:Slider({
+        Title = "Плотность Chams",
+        Desc = "0 — прозрачная подсветка модели, 1 — плотная",
+        Step = 0.05,
+        Value = { Min = 0, Max = 0.95, Default = Config.ESP.ChamsTransparency },
+        Icons = { From = "layers", To = "layers" },
+        Callback = function(v)
+            Config.ESP.ChamsTransparency = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
+    group(espTab, "Цвета")
+
+    local function addESPColor(title, desc, key)
+        espTab:Colorpicker({
+            Title = title,
+            Desc = desc,
+            Default = Config.ESP[key] or Color3.fromRGB(255, 255, 255),
+            Callback = function(c)
+                Config.ESP[key] = c
+            end,
+        })
+    end
+    addESPColor("Цвет рамки", "Рамка, заливка, уголки и круг на голове", "BoxColor")
+    addESPColor("Цвет линий", "Линия от центра экрана к игроку", "TracerColor")
+    addESPColor("Цвет скелета", "Линии между костями", "SkelColor")
+    addESPColor("Цвет Chams", "Подсветка модели игрока", "ChamsColor")
+
+    group(espTab, "Фильтры")
+
+    addToggle(espTab, "Игнорировать союзников", "Не показывать игроков своей команды",
+        function() return Config.ESP.TeamCheck end, espSetter("TeamCheck"))
+
+    espTab:Slider({
+        Title = "Макс. дистанция",
+        Desc = "0 — без ограничения (метры)",
+        Step = 10,
+        Value = { Min = 0, Max = 2000, Default = Config.ESP.MaxDistance },
+        Icons = { From = "radar", To = "radar" },
+        Callback = function(v)
+            Config.ESP.MaxDistance = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
     group(espTab, "Информация")
 
     addToggle(espTab, "Имя", nil, function() return Config.ESP.Name end, espSetter("Name"))
     addToggle(espTab, "Здоровье", nil, function() return Config.ESP.Health end, espSetter("Health"))
     addToggle(espTab, "Дистанция", "Показывать расстояние до игрока",
         function() return Config.ESP.Distance end, espSetter("Distance"))
+
+    espTab:Slider({
+        Title = "Размер текста",
+        Desc = "Размер имени и дистанции",
+        Step = 1,
+        Value = { Min = 10, Max = 24, Default = Config.ESP.TextSize },
+        Icons = { From = "scan", To = "scan" },
+        Callback = function(v)
+            Config.ESP.TextSize = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
 
     ------------------------------------------------------------------ Aimbot
     local aimTab = Window:Tab({
@@ -448,12 +534,28 @@ function UI.init(ctx)
 
     addToggle(aimTab, "Aimbot включён", "Наводиться на цель при активации",
         function() return Config.Aim.Enabled end, aimSetter("Enabled"))
+
+    aimTab:Keybind({
+        Title = "Бинд Aimbot",
+        Desc = "Включить или выключить Aimbot",
+        Value = bindName(Config.Binds.Aimbot),
+        Callback = function(v) setBind("Aimbot", v) end,
+    })
+
     addToggle(aimTab, "Круг FOV", "Показывать радиус поиска цели на экране",
         function() return Config.Aim.ShowFOV end, aimSetter("ShowFOV"))
     group(aimTab, "Наведение")
 
     addToggle(aimTab, "Игнорировать союзников", "Не наводиться на игроков своей команды",
         function() return Config.Aim.TeamCheck end, aimSetter("TeamCheck"))
+    addToggle(aimTab, "Только видимые", "Не целиться в игроков за стенами",
+        function() return Config.Aim.VisibleOnly end, aimSetter("VisibleOnly"))
+    addToggle(aimTab, "Целиться в голову", "Выключено — наводиться в корпус",
+        function() return Config.Aim.TargetPart == "Head" end,
+        function(v)
+            Config.Aim.TargetPart = v and "Head" or "HumanoidRootPart"
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end)
     addToggle(aimTab, "Режим Toggle", "Переключение вместо удержания кнопки",
         function() return Config.Aim.Activation == "Toggle" end,
         function(v)
@@ -497,6 +599,18 @@ function UI.init(ctx)
         end,
     })
 
+    aimTab:Slider({
+        Title = "Макс. дистанция",
+        Desc = "0 — без ограничения (метры)",
+        Step = 10,
+        Value = { Min = 0, Max = 2000, Default = Config.Aim.MaxDistance },
+        Icons = { From = "radar", To = "radar" },
+        Callback = function(v)
+            Config.Aim.MaxDistance = v
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end,
+    })
+
     ------------------------------------------------------------------ Настройки
     local settingsTab = Window:Tab({
         Title = "Настройки",
@@ -527,6 +641,13 @@ function UI.init(ctx)
     settingsTab:Paragraph({
         Title = "Клавиша меню — " .. tostring(ctx.ToggleKey or "Insert"),
         Desc = "Открывает и закрывает окно. Повторный запуск скрипта сам выгружает предыдущую копию.",
+    })
+
+    settingsTab:Keybind({
+        Title = "Клавиша меню",
+        Desc = "Открытие и закрытие окна Zenith",
+        Value = bindName(Config.Binds.ToggleUI),
+        Callback = function(v) setBind("ToggleUI", v) end,
     })
 
     settingsTab:Button({

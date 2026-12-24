@@ -5,6 +5,13 @@ local LP = Players.LocalPlayer
 
 local Aimbot = { Conn = nil, Circle = nil, Target = nil, Holding = false, Toggled = false }
 
+-- Рендер FOV-круга: нативный Drawing или GUI-эмулятор из draw.lua.
+local DrawLib = nil
+
+function Aimbot.setDrawing(d)
+    DrawLib = d
+end
+
 local function destroyDrawing(o)
     if o == nil then return end
     pcall(function() o.Visible = false end)
@@ -13,28 +20,57 @@ local function destroyDrawing(o)
     pcall(function() o:Delete() end)
 end
 
+local function drawCircle()
+    if DrawLib then
+        local ok, c = pcall(DrawLib.new, "Circle")
+        if ok and c then return c end
+    end
+    local ok, c = pcall(function() return Drawing.new("Circle") end)
+    if ok and c then return c end
+    return nil
+end
+
 local function getPart(char, cfg)
     return char:FindFirstChild(cfg.TargetPart or "Head")
         or char:FindFirstChild("Head")
         or char:FindFirstChild("HumanoidRootPart")
 end
 
+local function isVisible(char, origin, partPos)
+    local ok, visible = pcall(function()
+        local dir = partPos - origin
+        if dir.Magnitude < 0.1 then return true end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { char, LP.Character }
+        local hit = Workspace:Raycast(origin, dir, params)
+        return hit == nil
+    end)
+    return ok and visible
+end
+
 local function getClosestTarget(cfg, cam)
     local closest = nil
     local shortest = cfg.FOV
     local center = cam.ViewportSize / 2
+    local origin = cam.CFrame.Position
+    local maxDist = cfg.MaxDistance or 0
+
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
             local char = player.Character
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             if char and hum and hum.Health > 0 then
-                if not (cfg.TeamCheck and LP.Team ~= nil and player.Team == LP.Team) then
+                local sameTeam = cfg.TeamCheck and LP.Team ~= nil and player.Team == LP.Team
+                if not sameTeam then
                     local part = getPart(char, cfg)
                     if part then
+                        local partPos = part.Position
                         -- onScreen не проверяем: цель у края экрана всё ещё
                         -- должна ловиться, достаточно Z > 0 (перед камерой).
-                        local sp = cam:WorldToViewportPoint(part.Position)
-                        if sp.Z > 0 then
+                        local sp = cam:WorldToViewportPoint(partPos)
+                        local inRange = maxDist <= 0 or (partPos - origin).Magnitude <= maxDist
+                        if sp.Z > 0 and inRange and (not cfg.VisibleOnly or isVisible(char, origin, partPos)) then
                             local dist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
                             if dist < shortest then shortest = dist; closest = player end
                         end
@@ -68,8 +104,8 @@ function Aimbot.start(cfg)
     if Aimbot.Conn then return end
     pcall(function() RunService:UnbindFromRenderStep("AimBotRender") end)
 
-    local okDraw, circle = pcall(function() return Drawing.new("Circle") end)
-    if okDraw and circle then
+    local circle = drawCircle()
+    if circle then
         Aimbot.Circle = circle
         circle.Color = Color3.fromRGB(255, 255, 255)
         circle.Thickness = 1

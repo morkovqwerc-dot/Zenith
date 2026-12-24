@@ -89,7 +89,14 @@ local Aimbot = assert(loadModule("aimbot"), "aimbot.lua не загружен")
 -- Необязательные модули
 local Misc     = loadModule("misc")
 local Movement = loadModule("movement")
+local Draw     = loadModule("draw")
 local UI       = loadModule("ui")
+
+-- Рендер: нативный Drawing, а если его нет/кончился лимит — GUI-эмулятор.
+if Draw then
+    pcall(ESP.setDrawing, Draw)
+    pcall(Aimbot.setDrawing, Draw)
+end
 
 print(("Z load | v%s"):format(tostring(Config.Version)))
 

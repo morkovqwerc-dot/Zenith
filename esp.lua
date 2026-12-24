@@ -4,6 +4,15 @@ local LP = Players.LocalPlayer
 
 local ESP = { Drawings = {}, Highlights = {} }
 
+-- Backend рендера: нативный Drawing или GUI-эмулятор из draw.lua.
+local DrawLib = nil
+local lastBackend = nil
+
+function ESP.setDrawing(d)
+    DrawLib = d
+    lastBackend = nil
+end
+
 --------------------------------------------------------------------------------
 -- Безопасная работа с Drawing
 -- В разных экзекьюторах Drawing может быть userdata или таблицей,
@@ -50,12 +59,33 @@ local function hideAll(d)
 end
 
 local function draw(class, props)
-    local ok, d = pcall(Drawing.new, class)
+    local ok, d
+    if DrawLib then
+        ok, d = pcall(DrawLib.new, class)
+    else
+        -- Запасной путь, если draw.lua не загрузился
+        ok, d = pcall(function() return Drawing.new(class) end)
+    end
     if not ok or d == nil then return nil end
     for k, v in pairs(props or {}) do
         pcall(function() d[k] = v end)
     end
     return d
+end
+
+local function clearDrawingsOnly()
+    local list = {}
+    for p in pairs(ESP.Drawings) do list[#list + 1] = p end
+    for _, p in ipairs(list) do ESP.remove(p) end
+    ESP.Drawings = {}
+end
+
+local function destroyHighlight(player)
+    local h = ESP.Highlights[player]
+    if h then
+        ESP.Highlights[player] = nil
+        pcall(function() h:Destroy() end)
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -283,6 +313,7 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         local t = d.tracer
         t.From = Vector2.new(vp.X / 2, vp.Y / 2)
         t.To = Vector2.new(px + w / 2, py + h / 2)
+        t.Color = cfg.TracerColor or Color3.new(1, 1, 1)
         t.Transparency = tr
         t.Visible = true
     end
@@ -400,17 +431,18 @@ function ESP.applyHighlight(player, cfg)
         return
     end
 
-    local col = cfg.BoxColor or Color3.fromRGB(255, 255, 255)
+    local col = cfg.ChamsColor or cfg.BoxColor or Color3.fromRGB(255, 255, 255)
+    local fillTr = cfg.ChamsTransparency or 0.55
     local ok = false
     if h then
         ok = pcall(function()
             if h.Adornee ~= char then
                 h.Adornee = char
-                h.Parent = char
             end
+            if h.Parent ~= char then h.Parent = char end
             h.FillColor = col
             h.OutlineColor = col
-            h.FillTransparency = 0.55
+            h.FillTransparency = fillTr
             h.OutlineTransparency = 0
             h.Enabled = true
         end)
@@ -421,7 +453,7 @@ function ESP.applyHighlight(player, cfg)
         h = Instance.new("Highlight")
         h.FillColor = col
         h.OutlineColor = col
-        h.FillTransparency = 0.55
+        h.FillTransparency = fillTr
         h.OutlineTransparency = 0
         h.Adornee = char
         h.Parent = char
@@ -464,13 +496,26 @@ function ESP.render(cfg)
                 if not char or not hum or hum.Health <= 0 or not root then
                     if ESP.Drawings[player] then ESP.remove(player) end
                 else
-                    local d, tr, col = syncPlayer(player, cfg, char)
-                    if d then
-                        local corners = getCorners(root, cam)
-                        if corners and #corners >= 4 then
-                            updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corners)
-                        else
-                            hideAll(d)
+                    local hide = false
+                    if cfg.TeamCheck and LP.Team ~= nil and player.Team == LP.Team then
+                        hide = true
+                    end
+                    if not hide and (cfg.MaxDistance or 0) > 0
+                        and (root.Position - cam.CFrame.Position).Magnitude > cfg.MaxDistance then
+                        hide = true
+                    end
+                    local d = ESP.Drawings[player]
+                    if hide then
+                        if d then hideAll(d) end
+                    else
+                        local dd, tr, col = syncPlayer(player, cfg, char)
+                        if dd then
+                            local corners = getCorners(root, cam)
+                            if corners and #corners >= 4 then
+                                updatePlayer(player, cfg, dd, tr, col, char, hum, root, cam, corners)
+                            else
+                                hideAll(dd)
+                            end
                         end
                     end
                 end
