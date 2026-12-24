@@ -1,5 +1,5 @@
 return {
-    Version = "5.1",
+    Version = "5.2",
     UI = {
         Theme = "Ink", -- Ink (чёрная) / Paper (светлая)
     },
@@ -7,7 +7,7 @@ return {
         Enabled = false,
         Box = true, CornerBox = false, Fill = false,
         Chams = false, Skeleton = false, Tracer = false,
-        Name = true, Health = true, Distance = true, HeadCircle = false,
+        Name = true, Health = true, Distance = false, HeadCircle = false,
         TeamCheck = false, MaxDistance = 0,
         BoxColor = Color3.fromRGB(255, 60, 60),
         TracerColor = Color3.fromRGB(255, 255, 255),

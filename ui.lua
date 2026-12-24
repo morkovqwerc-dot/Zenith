@@ -33,10 +33,10 @@ local function makeInkTheme()
         White = hex("#FFFFFF"),
         Black = hex("#000000"),
         Accent = hex("#18181B"),
-        Dialog = hex("#1A1A1F"),
-        Background = hex("#0A0A0D"),
+        Dialog = hex("#141417"),
+        Background = hex("#09090B"),
         BackgroundTransparency = 0,
-        AcrylicMain = hex("#0A0A0D"),
+        AcrylicMain = hex("#09090B"),
         AcrylicNoise = 0.9,
         Outline = hex("#FFFFFF"),
         Hover = hex("#FFFFFF"),
@@ -61,22 +61,22 @@ local function makeInkTheme()
         CheckboxBorder = hex("#FFFFFF"),
         CheckboxBorderTransparency = 0.8,
 
-        WindowBackground = hex("#0A0A0D"),
+        WindowBackground = hex("#09090B"),
         WindowShadow = hex("#000000"),
         WindowTopbarTitle = hex("#FAFAFA"),
         WindowTopbarAuthor = hex("#FAFAFA"),
         WindowTopbarIcon = hex("#FAFAFA"),
         WindowTopbarButtonIcon = hex("#A1A1AA"),
-        WindowSearchBarBackground = hex("#17171B"),
+        WindowSearchBarBackground = hex("#141417"),
 
-        PanelBackground = hex("#151519"),
+        PanelBackground = hex("#101013"),
         PanelBackgroundTransparency = 0,
 
         TabBackground = hex("#FFFFFF"),
         TabBackgroundHover = hex("#FFFFFF"),
-        TabBackgroundHoverTransparency = 0.94,
+        TabBackgroundHoverTransparency = 0.95,
         TabBackgroundActive = hex("#FFFFFF"),
-        TabBackgroundActiveTransparency = 0.88,
+        TabBackgroundActiveTransparency = 0.9,
         TabText = hex("#FAFAFA"),
         TabTextTransparency = 0.42,
         TabTextTransparencyActive = 0,
@@ -88,19 +88,19 @@ local function makeInkTheme()
         TabBorderTransparency = 1,
         TabBorderTransparencyActive = 0.86,
 
-        ElementBackground = hex("#1F1F24"),
-        ElementBackgroundTransparency = 0,
-        ElementBackgroundHover = hex("#26262C"),
+        ElementBackground = hex("#FFFFFF"),
+        ElementBackgroundTransparency = 0.94,
+        ElementBackgroundHover = hex("#FFFFFF"),
         ElementTitle = hex("#FAFAFA"),
         ElementDesc = hex("#FAFAFA"),
         ElementIcon = hex("#A1A1AA"),
 
-        PopupBackground = hex("#1A1A1F"),
+        PopupBackground = hex("#141417"),
         PopupBackgroundTransparency = 0,
         PopupTitle = hex("#FAFAFA"),
         PopupContent = hex("#FAFAFA"),
         PopupIcon = hex("#A1A1AA"),
-        DialogBackground = hex("#1A1A1F"),
+        DialogBackground = hex("#141417"),
         DialogBackgroundTransparency = 0,
         DialogTitle = hex("#FAFAFA"),
         DialogContent = hex("#FAFAFA"),
@@ -163,9 +163,9 @@ local function makePaperTheme()
         Black = hex("#000000"),
         Accent = hex("#EFEFF1"),
         Dialog = hex("#F4F4F5"),
-        Background = hex("#ECECEF"),
+        Background = hex("#EFEFF1"),
         BackgroundTransparency = 0,
-        AcrylicMain = hex("#ECECEF"),
+        AcrylicMain = hex("#EFEFF1"),
         AcrylicNoise = 0.9,
         Outline = hex("#FFFFFF"),
         Hover = hex("#09090B"),
@@ -189,20 +189,20 @@ local function makePaperTheme()
         CheckboxBorder = hex("#09090B"),
         CheckboxBorderTransparency = 0.85,
 
-        WindowBackground = hex("#ECECEF"),
+        WindowBackground = hex("#EFEFF1"),
         WindowShadow = hex("#000000"),
         WindowTopbarTitle = hex("#09090B"),
         WindowTopbarAuthor = hex("#09090B"),
         WindowTopbarIcon = hex("#09090B"),
         WindowTopbarButtonIcon = hex("#52525B"),
-        WindowSearchBarBackground = hex("#FFFFFF"),
+        WindowSearchBarBackground = hex("#F4F4F5"),
 
         PanelBackground = hex("#FFFFFF"),
         PanelBackgroundTransparency = 0,
 
         TabBackground = hex("#FFFFFF"),
         TabBackgroundHover = hex("#FFFFFF"),
-        TabBackgroundHoverTransparency = 0.5,
+        TabBackgroundHoverTransparency = 0.35,
         TabBackgroundActive = hex("#FFFFFF"),
         TabBackgroundActiveTransparency = 0,
         TabText = hex("#09090B"),
@@ -216,9 +216,9 @@ local function makePaperTheme()
         TabBorderTransparency = 1,
         TabBorderTransparencyActive = 0.85,
 
-        ElementBackground = hex("#F2F2F4"),
-        ElementBackgroundTransparency = 0,
-        ElementBackgroundHover = hex("#E7E7EA"),
+        ElementBackground = hex("#09090B"),
+        ElementBackgroundTransparency = 0.955,
+        ElementBackgroundHover = hex("#09090B"),
         ElementTitle = hex("#09090B"),
         ElementDesc = hex("#09090B"),
         ElementIcon = hex("#52525B"),
@@ -387,6 +387,26 @@ function UI.init(ctx)
         end
     end
 
+    -- Безопасное создание необязательных элементов: ошибка одного виджета
+    -- не должна ломать всё меню.
+    local function safe(parent, method, opts)
+        local fn = parent[method]
+        if type(fn) ~= "function" then return nil end
+        local ok, res = pcall(fn, parent, opts)
+        if ok then return res end
+        warn("[Zenith] UI " .. tostring(method) .. ": " .. tostring(res))
+        return nil
+    end
+
+    local function addKeybind(parent, title, desc, bindKey)
+        return safe(parent, "Keybind", {
+            Title = title,
+            Desc = desc,
+            Value = bindName(Config.Binds[bindKey]),
+            Callback = function(v) setBind(bindKey, v) end,
+        })
+    end
+
     ------------------------------------------------------------------ ESP
     local espTab = Window:Tab({
         Title = "ESP",
@@ -399,7 +419,7 @@ function UI.init(ctx)
 
     espTab:Section({
         Title = "ESP",
-        Desc = "Подсветка игроков сквозь стены и препятствия.",
+        Desc = "Рамка, Chams, ники и здоровье игроков.",
         TextSize = 21,
         DescTextSize = 15,
     })
@@ -413,100 +433,14 @@ function UI.init(ctx)
 
     addToggle(espTab, "ESP включён", "Показывать игроков на экране",
         function() return Config.ESP.Enabled end, espSetter("Enabled"))
-
-    espTab:Keybind({
-        Title = "Бинд ESP",
-        Desc = "Включить или выключить ESP",
-        Value = bindName(Config.Binds.ESP),
-        Callback = function(v) setBind("ESP", v) end,
-    })
-
-    group(espTab, "Отрисовка")
-
-    addToggle(espTab, "Рамка", nil, function() return Config.ESP.Box end, espSetter("Box"))
-    addToggle(espTab, "Уголки", nil, function() return Config.ESP.CornerBox end, espSetter("CornerBox"))
-    addToggle(espTab, "Заливка", nil, function() return Config.ESP.Fill end, espSetter("Fill"))
-    addToggle(espTab, "Линии", nil, function() return Config.ESP.Tracer end, espSetter("Tracer"))
-    addToggle(espTab, "Chams", "Подсветка модели игрока", function() return Config.ESP.Chams end, espSetter("Chams"))
-    addToggle(espTab, "Скелет", "Линии между костями", function() return Config.ESP.Skeleton end, espSetter("Skeleton"))
-    addToggle(espTab, "Круг на голове", nil, function() return Config.ESP.HeadCircle end, espSetter("HeadCircle"))
-
-    espTab:Slider({
-        Title = "Прозрачность",
-        Desc = "0.3 — едва заметно, 1 — плотная отрисовка",
-        Step = 0.05,
-        Value = { Min = 0.3, Max = 1, Default = Config.ESP.Transparency },
-        Icons = { From = "droplet", To = "droplet" },
-        Callback = function(v)
-            Config.ESP.Transparency = v
-            if ctx.onESPChanged then ctx.onESPChanged() end
-        end,
-    })
-
-    espTab:Slider({
-        Title = "Плотность Chams",
-        Desc = "0 — прозрачная подсветка модели, 1 — плотная",
-        Step = 0.05,
-        Value = { Min = 0, Max = 0.95, Default = Config.ESP.ChamsTransparency },
-        Icons = { From = "layers", To = "layers" },
-        Callback = function(v)
-            Config.ESP.ChamsTransparency = v
-            if ctx.onESPChanged then ctx.onESPChanged() end
-        end,
-    })
-
-    group(espTab, "Цвета")
-
-    local function addESPColor(title, desc, key)
-        espTab:Colorpicker({
-            Title = title,
-            Desc = desc,
-            Default = Config.ESP[key] or Color3.fromRGB(255, 255, 255),
-            Callback = function(c)
-                Config.ESP[key] = c
-            end,
-        })
-    end
-    addESPColor("Цвет рамки", "Рамка, заливка, уголки и круг на голове", "BoxColor")
-    addESPColor("Цвет линий", "Линия от центра экрана к игроку", "TracerColor")
-    addESPColor("Цвет скелета", "Линии между костями", "SkelColor")
-    addESPColor("Цвет Chams", "Подсветка модели игрока", "ChamsColor")
-
-    group(espTab, "Фильтры")
-
-    addToggle(espTab, "Игнорировать союзников", "Не показывать игроков своей команды",
-        function() return Config.ESP.TeamCheck end, espSetter("TeamCheck"))
-
-    espTab:Slider({
-        Title = "Макс. дистанция",
-        Desc = "0 — без ограничения (метры)",
-        Step = 10,
-        Value = { Min = 0, Max = 2000, Default = Config.ESP.MaxDistance },
-        Icons = { From = "radar", To = "radar" },
-        Callback = function(v)
-            Config.ESP.MaxDistance = v
-            if ctx.onESPChanged then ctx.onESPChanged() end
-        end,
-    })
-
-    group(espTab, "Информация")
-
-    addToggle(espTab, "Имя", nil, function() return Config.ESP.Name end, espSetter("Name"))
-    addToggle(espTab, "Здоровье", nil, function() return Config.ESP.Health end, espSetter("Health"))
-    addToggle(espTab, "Дистанция", "Показывать расстояние до игрока",
-        function() return Config.ESP.Distance end, espSetter("Distance"))
-
-    espTab:Slider({
-        Title = "Размер текста",
-        Desc = "Размер имени и дистанции",
-        Step = 1,
-        Value = { Min = 10, Max = 24, Default = Config.ESP.TextSize },
-        Icons = { From = "scan", To = "scan" },
-        Callback = function(v)
-            Config.ESP.TextSize = v
-            if ctx.onESPChanged then ctx.onESPChanged() end
-        end,
-    })
+    addToggle(espTab, "Рамка", "Бокс вокруг игрока",
+        function() return Config.ESP.Box end, espSetter("Box"))
+    addToggle(espTab, "Chams", "Подсветка модели игрока",
+        function() return Config.ESP.Chams end, espSetter("Chams"))
+    addToggle(espTab, "Ники", "Имя игрока над головой",
+        function() return Config.ESP.Name end, espSetter("Name"))
+    addToggle(espTab, "ХП", "Полоска здоровья рядом с игроком",
+        function() return Config.ESP.Health end, espSetter("Health"))
 
     ------------------------------------------------------------------ Aimbot
     local aimTab = Window:Tab({
@@ -535,27 +469,24 @@ function UI.init(ctx)
     addToggle(aimTab, "Aimbot включён", "Наводиться на цель при активации",
         function() return Config.Aim.Enabled end, aimSetter("Enabled"))
 
-    aimTab:Keybind({
-        Title = "Бинд Aimbot",
-        Desc = "Включить или выключить Aimbot",
-        Value = bindName(Config.Binds.Aimbot),
-        Callback = function(v) setBind("Aimbot", v) end,
-    })
+    addKeybind(aimTab, "Бинд Aimbot", "Клавиша включения и выключения Aimbot", "Aimbot")
+
+    addToggle(aimTab, "Целиться в голову", "Включено — голова, выключено — корпус",
+        function() return Config.Aim.TargetPart == "Head" end,
+        function(v)
+            Config.Aim.TargetPart = v and "Head" or "HumanoidRootPart"
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end)
 
     addToggle(aimTab, "Круг FOV", "Показывать радиус поиска цели на экране",
         function() return Config.Aim.ShowFOV end, aimSetter("ShowFOV"))
+
     group(aimTab, "Наведение")
 
     addToggle(aimTab, "Игнорировать союзников", "Не наводиться на игроков своей команды",
         function() return Config.Aim.TeamCheck end, aimSetter("TeamCheck"))
     addToggle(aimTab, "Только видимые", "Не целиться в игроков за стенами",
         function() return Config.Aim.VisibleOnly end, aimSetter("VisibleOnly"))
-    addToggle(aimTab, "Целиться в голову", "Выключено — наводиться в корпус",
-        function() return Config.Aim.TargetPart == "Head" end,
-        function(v)
-            Config.Aim.TargetPart = v and "Head" or "HumanoidRootPart"
-            if ctx.onAimChanged then ctx.onAimChanged() end
-        end)
     addToggle(aimTab, "Режим Toggle", "Переключение вместо удержания кнопки",
         function() return Config.Aim.Activation == "Toggle" end,
         function(v)
@@ -643,12 +574,7 @@ function UI.init(ctx)
         Desc = "Открывает и закрывает окно. Повторный запуск скрипта сам выгружает предыдущую копию.",
     })
 
-    settingsTab:Keybind({
-        Title = "Клавиша меню",
-        Desc = "Открытие и закрытие окна Zenith",
-        Value = bindName(Config.Binds.ToggleUI),
-        Callback = function(v) setBind("ToggleUI", v) end,
-    })
+    addKeybind(settingsTab, "Клавиша меню", "Открытие и закрытие окна Zenith", "ToggleUI")
 
     settingsTab:Button({
         Title = "Выгрузить скрипт",
