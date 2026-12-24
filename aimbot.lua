@@ -13,6 +13,12 @@ local function destroyDrawing(o)
     pcall(function() o:Delete() end)
 end
 
+local function getPart(char, cfg)
+    return char:FindFirstChild(cfg.TargetPart or "Head")
+        or char:FindFirstChild("Head")
+        or char:FindFirstChild("HumanoidRootPart")
+end
+
 local function getClosestTarget(cfg, cam)
     local closest = nil
     local shortest = cfg.FOV
@@ -23,10 +29,12 @@ local function getClosestTarget(cfg, cam)
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             if char and hum and hum.Health > 0 then
                 if not (cfg.TeamCheck and LP.Team ~= nil and player.Team == LP.Team) then
-                    local part = char:FindFirstChild(cfg.TargetPart)
+                    local part = getPart(char, cfg)
                     if part then
-                        local sp, on = cam:WorldToViewportPoint(part.Position)
-                        if on and sp.Z > 0 then
+                        -- onScreen не проверяем: цель у края экрана всё ещё
+                        -- должна ловиться, достаточно Z > 0 (перед камерой).
+                        local sp = cam:WorldToViewportPoint(part.Position)
+                        if sp.Z > 0 then
                             local dist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
                             if dist < shortest then shortest = dist; closest = player end
                         end
@@ -41,7 +49,7 @@ end
 local function aimAt(target, cfg, cam)
     if not target then return end
     local char = target.Character
-    local part = char and char:FindFirstChild(cfg.TargetPart)
+    local part = char and getPart(char, cfg)
     if not part then return end
     local partPos = part.Position
     if cfg.Prediction > 0 then
@@ -72,7 +80,8 @@ function Aimbot.start(cfg)
         circle.Visible = false
     end
 
-    RunService:BindToRenderStep("AimBotRender", Enum.RenderPriority.Camera.Value + 1, function()
+    -- Last — гарантированно после всех камерных скриптов игры
+    RunService:BindToRenderStep("AimBotRender", Enum.RenderPriority.Last.Value, function()
         local cam = Workspace.CurrentCamera
         if not cfg.Enabled or not cam then
             if Aimbot.Circle then Aimbot.Circle.Visible = false end

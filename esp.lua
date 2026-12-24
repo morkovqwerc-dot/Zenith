@@ -178,11 +178,13 @@ local function getCorners(root, cam)
     for xi = -1, 1, 2 do
         for yi = -1, 1, 2 do
             for zi = -1, 1, 2 do
-                local wp = pos + Vector3.new(1.5 * xi, 2.75 * yi, 1.5 * zi)
-                local sp, on = cam:WorldToViewportPoint(wp)
-                if on and sp.Z > 0 then
-                    corners[#corners + 1] = Vector2.new(sp.X, sp.Y)
-                end
+                local wp = pos + Vector3.new(1.6 * xi, 2.75 * yi, 1.6 * zi)
+                local sp = cam:WorldToViewportPoint(wp)
+                -- onScreen игнорируем: WorldToViewportPoint возвращает false
+                -- для любой точки за пределами экрана, из-за чего игроки
+                -- у края экрана полностью пропадали. Важно только Z > 0.
+                if sp.Z <= 0 then return nil end
+                corners[#corners + 1] = Vector2.new(sp.X, sp.Y)
             end
         end
     end
@@ -287,22 +289,18 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
 
     if d.head then
         local head = char:FindFirstChild("Head")
-        if head then
-            local hp, on = cam:WorldToViewportPoint(head.Position)
-            if on and hp.Z > 0 then
-                local tp, onTop = cam:WorldToViewportPoint(head.Position + Vector3.new(0, (head.Size.Y or 1) * 0.5, 0))
-                local radius = 10
-                if onTop and tp.Z > 0 then
-                    radius = (Vector2.new(tp.X, tp.Y) - Vector2.new(hp.X, hp.Y)).Magnitude
-                end
-                d.head.Position = Vector2.new(hp.X, hp.Y)
-                d.head.Radius = math.clamp(radius, 4, 150)
-                d.head.Color = col
-                d.head.Transparency = tr
-                d.head.Visible = true
-            else
-                d.head.Visible = false
+        local hp = head and cam:WorldToViewportPoint(head.Position)
+        if hp and hp.Z > 0 then
+            local tp = cam:WorldToViewportPoint(head.Position + Vector3.new(0, (head.Size.Y or 1) * 0.5, 0))
+            local radius = 10
+            if tp.Z > 0 then
+                radius = (Vector2.new(tp.X, tp.Y) - Vector2.new(hp.X, hp.Y)).Magnitude
             end
+            d.head.Position = Vector2.new(hp.X, hp.Y)
+            d.head.Radius = math.clamp(radius, 4, 400)
+            d.head.Color = col
+            d.head.Transparency = tr
+            d.head.Visible = true
         else
             d.head.Visible = false
         end
@@ -318,9 +316,9 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
             local b = pair and char:FindFirstChild(pair[2])
             if ln then
                 if a and b then
-                    local p1, on1 = cam:WorldToViewportPoint(a.Position)
-                    local p2, on2 = cam:WorldToViewportPoint(b.Position)
-                    if on1 and on2 and p1.Z > 0 and p2.Z > 0 then
+                    local p1 = cam:WorldToViewportPoint(a.Position)
+                    local p2 = cam:WorldToViewportPoint(b.Position)
+                    if p1.Z > 0 and p2.Z > 0 then
                         ln.From = Vector2.new(p1.X, p1.Y)
                         ln.To = Vector2.new(p2.X, p2.Y)
                         ln.Color = skelColor
@@ -457,22 +455,26 @@ function ESP.render(cfg)
 
     for _, player in ipairs(Players:GetPlayers()) do
         if player ~= LP then
-            local char = player.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            local root = char and char:FindFirstChild("HumanoidRootPart")
-            if not char or not hum or hum.Health <= 0 or not root then
-                if ESP.Drawings[player] then ESP.remove(player) end
-            else
-                local d, tr, col = syncPlayer(player, cfg, char)
-                if d then
-                    local corners = getCorners(root, cam)
-                    if #corners >= 4 then
-                        updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corners)
-                    else
-                        hideAll(d)
+            -- pcall на игрока: ошибка на одном персонаже не должна ломать
+            -- отрисовку всем остальным.
+            pcall(function()
+                local char = player.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if not char or not hum or hum.Health <= 0 or not root then
+                    if ESP.Drawings[player] then ESP.remove(player) end
+                else
+                    local d, tr, col = syncPlayer(player, cfg, char)
+                    if d then
+                        local corners = getCorners(root, cam)
+                        if corners and #corners >= 4 then
+                            updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corners)
+                        else
+                            hideAll(d)
+                        end
                     end
                 end
-            end
+            end)
         end
     end
 end

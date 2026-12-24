@@ -170,7 +170,7 @@ connect(Players.PlayerRemoving, function(p)
 end)
 
 connect(RunService.RenderStepped, function()
-    if not unloaded and Config.ESP.Enabled then ESP.render(Config.ESP) end
+    if not unloaded and Config.ESP.Enabled then pcall(ESP.render, Config.ESP) end
 end)
 
 applyESP()
@@ -243,20 +243,26 @@ for name, field in pairs(extrasMap) do
 end
 
 connect(UserInputService.InputBegan, function(input, gameProcessed)
-    if gameProcessed or unloaded then return end
-
-    for name, b in pairs(Config.Binds) do
-        if name ~= "AimbotActivation" and Utils.isBindHit(input, b) then
-            local action = bindActions[name]
-            if action then action() end
-        end
-    end
+    if unloaded then return end
+    -- Клики мыши обрабатываем даже при gameProcessed: в шутерах ПКМ занята
+    -- прицеливанием/камерой, и раньше аимбот из-за этого вообще не включался.
+    local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.MouseButton2
+        or input.UserInputType == Enum.UserInputType.MouseButton3
+    if gameProcessed and not isMouse then return end
 
     if Config.Aim.Enabled and Utils.isBindHit(input, Config.Binds.AimbotActivation) then
         if Config.Aim.Activation == "Toggle" then
             Aimbot.Toggled = not Aimbot.Toggled
         else
             Aimbot.Holding = true
+        end
+    end
+
+    for name, b in pairs(Config.Binds) do
+        if name ~= "AimbotActivation" and Utils.isBindHit(input, b) then
+            local action = bindActions[name]
+            if action then action() end
         end
     end
 end)
