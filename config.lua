@@ -1,12 +1,14 @@
 return {
-    Version = "5.8",
+    Version = "6.0",
     Configs = {
         AutoLoad = true,
-        AutoSave = false,
+        AutoSave = true,
         Last = "",
     },
     UI = {
         Theme = "Ink", -- Ink (чёрная) / Paper (светлая)
+        TargetHud = true,
+        KeybindsHud = true,
     },
     ESP = {
         Enabled = false,
@@ -18,8 +20,13 @@ return {
         TracerColor = Color3.fromRGB(255, 255, 255),
         SkelColor = Color3.fromRGB(255, 255, 255),
         ChamsColor = Color3.fromRGB(255, 60, 60),
+        TextColor = Color3.fromRGB(255, 255, 255),
+        HealthColor = Color3.fromRGB(80, 230, 120),
         ChamsTransparency = 0.55,
         TextSize = 14, Transparency = 1,
+        Rounded = false, CornerRadius = 8,
+        Glow = false, GlowSize = 4, GlowTransparency = 0.65,
+        Rainbow = false, RainbowSpeed = 0.5,
     },
     Aim = {
         Enabled = false, Mode = "Normal", -- Normal / Silent
@@ -29,6 +36,9 @@ return {
         VisibleOnly = false, MaxDistance = 0,
         FOVColor = Color3.fromRGB(255, 255, 255),
         FOVThickness = 1, FOVTransparency = 0.5, FOVAlways = false,
+        FOV360 = false,
+        Focus = false,
+        TriggerBot = false, TriggerFOV = 24, TriggerDelay = 0.1,
     },
     Extras = {
         SpeedEnabled = false, SpeedValue = 32,

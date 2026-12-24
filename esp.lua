@@ -246,13 +246,30 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         return
     end
     local px, py = minX, minY
+    local function eff(base)
+        if cfg.Rainbow then
+            local speed = cfg.RainbowSpeed or 0.5
+            local hue = (tick() * speed + (player.UserId % 100) / 100) % 1
+            return Color3.fromHSV(hue, 0.85, 1)
+        end
+        return base
+    end
+    local boxCol = eff(col)
+    local radius = cfg.Rounded and (cfg.CornerRadius or 8) or 0
+    local glowOn = cfg.Glow and true or false
+    local glowSize = cfg.GlowSize or 4
+    local glowTr = cfg.GlowTransparency or 0.65
 
     if d.box then
         local b = d.box
         b.Size = Vector2.new(w, h)
         b.Position = Vector2.new(px, py)
-        b.Color = col
+        b.Color = boxCol
         b.Transparency = tr
+        b.Radius = radius
+        b.Glow = glowOn
+        b.GlowSize = glowSize
+        b.GlowTransparency = glowTr
         b.Visible = true
     end
 
@@ -260,22 +277,34 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         local f = d.fill
         f.Size = Vector2.new(w, h)
         f.Position = Vector2.new(px, py)
-        f.Color = col
+        f.Color = boxCol
         f.Transparency = math.clamp(1 - (cfg.Transparency or 1) * 0.4, 0.2, 0.9)
+        f.Radius = radius
+        f.Glow = glowOn
+        f.GlowSize = glowSize
+        f.GlowTransparency = glowTr
         f.Visible = true
     end
 
     if d.corners then
         local L = math.clamp(math.min(w, h) * 0.2, 6, 28)
         local cs = d.corners
-        setLine(cs[1], px, py, px + L, py, col, tr)
-        setLine(cs[2], px, py, px, py + L, col, tr)
-        setLine(cs[3], px + w, py, px + w - L, py, col, tr)
-        setLine(cs[4], px + w, py, px + w, py + L, col, tr)
-        setLine(cs[5], px, py + h, px + L, py + h, col, tr)
-        setLine(cs[6], px, py + h, px, py + h - L, col, tr)
-        setLine(cs[7], px + w, py + h, px + w - L, py + h, col, tr)
-        setLine(cs[8], px + w, py + h, px + w, py + h - L, col, tr)
+        setLine(cs[1], px, py, px + L, py, boxCol, tr)
+        setLine(cs[2], px, py, px, py + L, boxCol, tr)
+        setLine(cs[3], px + w, py, px + w - L, py, boxCol, tr)
+        setLine(cs[4], px + w, py, px + w, py + L, boxCol, tr)
+        setLine(cs[5], px, py + h, px + L, py + h, boxCol, tr)
+        setLine(cs[6], px, py + h, px, py + h - L, boxCol, tr)
+        setLine(cs[7], px + w, py + h, px + w - L, py + h, boxCol, tr)
+        setLine(cs[8], px + w, py + h, px + w, py + h - L, boxCol, tr)
+        for i = 1, 8 do
+            local ln = cs[i]
+            if ln then
+                ln.Glow = glowOn
+                ln.GlowSize = glowSize
+                ln.GlowTransparency = glowTr
+            end
+        end
     end
 
     if d.name then
@@ -284,7 +313,7 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         n.Text = player.Name
         n.Size = textSize
         n.Position = Vector2.new(px + w / 2, py - textSize - 2)
-        n.Color = Color3.fromRGB(255, 255, 255)
+        n.Color = eff(cfg.TextColor or Color3.fromRGB(255, 255, 255))
         n.Outline = true
         n.OutlineColor = Color3.new(0, 0, 0)
         n.Transparency = tr
@@ -297,6 +326,7 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         bg.Size = Vector2.new(5, h)
         bg.Position = Vector2.new(px - 8, py)
         bg.Visible = true
+        bar.Color = cfg.HealthColor or Color3.fromRGB(80, 230, 120)
         bar.Size = Vector2.new(3, h * ratio)
         bar.Position = Vector2.new(px - 7, py + h * (1 - ratio))
         bar.Visible = true
@@ -307,6 +337,7 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         local dt = d.dist
         dt.Text = tostring(math.floor(distM + 0.5)) .. "m"
         dt.Position = Vector2.new(px + w / 2, py + h + 2)
+        dt.Color = eff(cfg.TextColor or Color3.fromRGB(255, 255, 255))
         dt.Transparency = tr
         dt.Visible = true
     end
@@ -316,8 +347,11 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
         local t = d.tracer
         t.From = Vector2.new(vp.X / 2, vp.Y / 2)
         t.To = Vector2.new(px + w / 2, py + h / 2)
-        t.Color = cfg.TracerColor or Color3.new(1, 1, 1)
+        t.Color = eff(cfg.TracerColor or Color3.new(1, 1, 1))
         t.Transparency = tr
+        t.Glow = glowOn
+        t.GlowSize = glowSize
+        t.GlowTransparency = glowTr
         t.Visible = true
     end
 
@@ -332,8 +366,11 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
             end
             d.head.Position = Vector2.new(hp.X, hp.Y)
             d.head.Radius = math.clamp(radius, 4, 400)
-            d.head.Color = col
+            d.head.Color = boxCol
             d.head.Transparency = tr
+            d.head.Glow = glowOn
+            d.head.GlowSize = glowSize
+            d.head.GlowTransparency = glowTr
             d.head.Visible = true
         else
             d.head.Visible = false
@@ -342,7 +379,7 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
 
     if d.skel then
         local bones = char:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
-        local skelColor = cfg.SkelColor or Color3.fromRGB(255, 255, 255)
+        local skelColor = eff(cfg.SkelColor or Color3.fromRGB(255, 255, 255))
         for i = 1, SKEL_SLOTS do
             local ln = d.skel[i]
             local pair = bones[i]
@@ -357,6 +394,10 @@ local function updatePlayer(player, cfg, d, tr, col, char, hum, root, cam, corne
                         ln.To = Vector2.new(p2.X, p2.Y)
                         ln.Color = skelColor
                         ln.Transparency = tr
+                        ln.Thickness = math.max(cfg.Glow and 1.5 or 1, 1)
+                        ln.Glow = glowOn
+                        ln.GlowSize = glowSize
+                        ln.GlowTransparency = glowTr
                         ln.Visible = true
                     else
                         ln.Visible = false

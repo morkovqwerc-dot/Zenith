@@ -308,6 +308,7 @@ function UI.init(ctx)
     UI.Keybinds = {}
     UI.Colorpickers = {}
     UI.Dropdowns = {}
+    UI.BindModal = nil
     UI.Refreshing = false
 
     local Config = ctx.Config
@@ -379,74 +380,297 @@ function UI.init(ctx)
     local function bindName(b)
         if type(b) == "table" and b.key then
             local ok, name = pcall(function() return b.key.Name end)
-            if ok and name then
-                -- WindUI ждёт мышь как MouseLeft/MouseRight
-                if name == "MouseButton1" then return "MouseLeft" end
-                if name == "MouseButton2" then return "MouseRight" end
-                return name
-            end
+            if ok and name then return name end
         end
         return "None"
     end
 
-    local function setBind(bindKey, v)
-        if not v or v == "None" or v == "" then
-            Config.Binds[bindKey] = { key = nil, isKb = true }
-        elseif v == "MouseRight" or v == "MouseRightButton" then
-            Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton2, isKb = false }
-        elseif v == "MouseLeft" or v == "MouseLeftButton" then
-            Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton1, isKb = false }
-        elseif v == "MouseButton3" then
-            Config.Binds[bindKey] = { key = Enum.UserInputType.MouseButton3, isKb = false }
-        elseif type(v) == "string" and v:match("^MouseButton%d+$") then
-            local okE, item = pcall(function() return Enum.UserInputType[v] end)
-            if okE and item then
-                Config.Binds[bindKey] = { key = item, isKb = false }
-            end
-        else
-            local kc = Enum.KeyCode[v]
-            if kc then Config.Binds[bindKey] = { key = kc, isKb = true } end
-        end
-    end
-
-    -- Безопасное создание необязательных элементов: ошибка одного виджета
-    -- не должна ломать всё меню.
-    local function safe(parent, method, opts)
-        local fn = parent[method]
-        if type(fn) ~= "function" then return nil end
-        local ok, res = pcall(fn, parent, opts)
-        if ok then return res end
-        warn("[Zenith] UI " .. tostring(method) .. ": " .. tostring(res))
+    local function mouseEnum(name)
+        local ok, item = pcall(function() return Enum.UserInputType[name] end)
+        if ok and item ~= nil then return item end
         return nil
     end
 
+    local function bindDisplay(b)
+        local name = type(b) == "table" and bindName(b) or tostring(b or "None")
+        if name == "None" or name == "" then return "не задано" end
+        local map = {
+            MouseButton1 = "ЛКМ", MouseLeft = "ЛКМ", MouseLeftButton = "ЛКМ",
+            MouseButton2 = "ПКМ", MouseRight = "ПКМ", MouseRightButton = "ПКМ",
+            MouseButton3 = "СКМ (колесо)", MouseButton4 = "MB4", MouseButton5 = "MB5",
+        }
+        return map[name] or name
+    end
+
+    local function setBind(bindKey, v)
+        Config.Binds = Config.Binds or {}
+        if not v or v == "None" or v == "" then
+            Config.Binds[bindKey] = { key = nil, isKb = true }
+            return
+        end
+        if v == "MouseLeft" or v == "MouseLeftButton" then v = "MouseButton1"
+        elseif v == "MouseRight" or v == "MouseRightButton" then v = "MouseButton2" end
+        if type(v) == "string" and v:match("^MouseButton%d+$") then
+            local item = mouseEnum(v)
+            if item then
+                Config.Binds[bindKey] = { key = item, isKb = false }
+                return
+            end
+        end
+        local kc = Enum.KeyCode[v]
+        if kc then Config.Binds[bindKey] = { key = kc, isKb = true } end
+    end
+
+    local function guiParent()
+        local okG, g = pcall(function() return gethui and gethui() end)
+        if okG and typeof(g) == "Instance" then return g end
+        local okC, cg = pcall(function() return game:GetService("CoreGui") end)
+        if okC and typeof(cg) == "Instance" then return cg end
+        return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    end
+
+    local function closeBindModal()
+        if type(UI.BindModalClose) == "function" then
+            local fn = UI.BindModalClose
+            UI.BindModalClose = nil
+            pcall(fn)
+        end
+    end
+
+    local openBindPicker
+
+    local function buildBindModal(title, desc, current, onPick)
+        closeBindModal()
+        local parentGui = guiParent()
+        if not parentGui then return end
+
+        local paper = (Config.UI and Config.UI.Theme) == "Paper"
+        local col = paper and {
+            panel = hex("#FFFFFF"), text = hex("#09090B"), muted = hex("#52525B"),
+            sub = hex("#E4E4E7"), stroke = hex("#09090B"), accent = hex("#09090B"),
+        } or {
+            panel = hex("#0B0B0D"), text = hex("#FAFAFA"), muted = hex("#A1A1AA"),
+            sub = hex("#18181B"), stroke = hex("#FAFAFA"), accent = hex("#FAFAFA"),
+        }
+
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "ZenithBindModal"
+        gui.IgnoreGuiInset = true
+        gui.ResetOnSpawn = false
+        gui.DisplayOrder = 1000000
+        gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+        local function new(class, props)
+            local o = Instance.new(class)
+            for k, v in pairs(props) do
+                if k ~= "Parent" then o[k] = v end
+            end
+            o.Parent = props.Parent
+            return o
+        end
+
+        local dim = new("TextButton", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+            Text = "", AutoButtonColor = false, Parent = gui,
+        })
+
+        local panel = new("Frame", {
+            Size = UDim2.fromOffset(324, 438), AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = col.panel,
+            BackgroundTransparency = 0, BorderSizePixel = 0, Parent = gui,
+        })
+        local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 16); pc.Parent = panel
+        local ps = Instance.new("UIStroke"); ps.Color = col.stroke; ps.Transparency = 0.82; ps.Thickness = 1; ps.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; ps.Parent = panel
+
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 16),
+            Size = UDim2.new(1, -40, 0, 22), Font = Enum.Font.GothamBold, TextSize = 16,
+            Text = "Назначение кнопки: " .. tostring(title), TextColor3 = col.text,
+            TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = panel,
+        })
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 39),
+            Size = UDim2.new(1, -40, 0, 32), Font = Enum.Font.GothamMedium, TextSize = 11,
+            Text = tostring(desc or "Нажми клавишу или выбери кнопку мыши"),
+            TextColor3 = col.muted, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+            Parent = panel,
+        })
+        local curLabel = new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 74),
+            Size = UDim2.new(1, -40, 0, 18), Font = Enum.Font.GothamBold, TextSize = 12,
+            Text = "Сейчас: " .. bindDisplay(current), TextColor3 = col.text,
+            TextXAlignment = Enum.TextXAlignment.Left, Parent = panel,
+        })
+
+        -- Визуализация мыши сверху: ЛКМ / ПКМ / СКМ / боковые кнопки
+        local holder = new("Frame", {
+            Size = UDim2.fromOffset(196, 198), AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 102), BackgroundTransparency = 1, Parent = panel,
+        })
+        local body = new("Frame", {
+            Position = UDim2.fromOffset(28, 4), Size = UDim2.fromOffset(140, 188),
+            BackgroundColor3 = col.sub, BorderSizePixel = 0, Parent = holder,
+        })
+        local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 26); bc.Parent = body
+        local bs = Instance.new("UIStroke"); bs.Color = col.stroke; bs.Transparency = 0.6; bs.Thickness = 1.5; bs.Parent = body
+
+        local choose
+
+        local function mouseBtn(text, x, y, w, h, inputName, radius)
+            local b = new("TextButton", {
+                Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+                BackgroundColor3 = col.panel, BackgroundTransparency = 0.05, BorderSizePixel = 0,
+                AutoButtonColor = true, Text = text, Font = Enum.Font.GothamBold,
+                TextSize = 11, TextColor3 = col.text, Parent = holder,
+            })
+            local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, radius or 12); c.Parent = b
+            local st = Instance.new("UIStroke"); st.Color = col.stroke; st.Transparency = 0.72; st.Thickness = 1; st.Parent = b
+            b.MouseButton1Click:Connect(function()
+                if not mouseEnum(inputName) then
+                    curLabel.Text = "Не поддерживается: " .. inputName
+                    return
+                end
+                choose(inputName)
+            end)
+            return b
+        end
+
+        mouseBtn("ЛКМ", 34, 10, 62, 64, "MouseButton1", 20)
+        mouseBtn("ПКМ", 100, 10, 62, 64, "MouseButton2", 20)
+        mouseBtn("СКМ", 76, 14, 24, 38, "MouseButton3", 10)
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 55), Size = UDim2.fromOffset(32, 12),
+            Font = Enum.Font.GothamMedium, TextSize = 8, Text = "колесо", TextColor3 = col.muted,
+            TextXAlignment = Enum.TextXAlignment.Center, Parent = holder,
+        })
+        mouseBtn("M4", 2, 76, 30, 28, "MouseButton4", 8)
+        mouseBtn("M5", 2, 110, 30, 28, "MouseButton5", 8)
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 98), Size = UDim2.fromOffset(116, 16),
+            Font = Enum.Font.GothamMedium, TextSize = 10, Text = "кнопка мыши", TextColor3 = col.muted,
+            TextXAlignment = Enum.TextXAlignment.Center, Parent = holder,
+        })
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 130), Size = UDim2.fromOffset(116, 28),
+            Font = Enum.Font.GothamMedium, TextSize = 9,
+            Text = "Клик по кнопке мыши или нажатие клавиши на клавиатуре",
+            TextColor3 = col.muted, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Center,
+            Parent = holder,
+        })
+
+        new("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(20, 304),
+            Size = UDim2.new(1, -40, 0, 16), Font = Enum.Font.GothamMedium, TextSize = 10,
+            Text = "Нажми клавишу клавиатуры или кнопку мыши • ESC — отмена",
+            TextColor3 = col.muted, TextXAlignment = Enum.TextXAlignment.Center, Parent = panel,
+        })
+
+        local function footerBtn(text, x, cb)
+            local b = new("TextButton", {
+                Position = UDim2.fromOffset(x, 342), Size = UDim2.fromOffset(132, 38),
+                BackgroundColor3 = col.sub, BorderSizePixel = 0, AutoButtonColor = true,
+                Text = text, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = col.text,
+                Parent = panel,
+            })
+            local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = b
+            local st = Instance.new("UIStroke"); st.Color = col.stroke; st.Transparency = 0.78; st.Thickness = 1; st.Parent = b
+            b.MouseButton1Click:Connect(cb)
+            return b
+        end
+
+        local closed = false
+        local conn = nil
+        local function cleanup()
+            if closed then return end
+            closed = true
+            if conn then pcall(function() conn:Disconnect() end) end
+            if UI.BindModal == gui then UI.BindModal = nil end
+            if UI.BindModalClose then UI.BindModalClose = nil end
+            pcall(function() gui:Destroy() end)
+        end
+        choose = function(name)
+            if closed or UI.Destroyed then return end
+            cleanup()
+            if UI.Destroyed then return end
+            onPick(name)
+        end
+
+        footerBtn("Очистить", 20, function() choose("None") end)
+        footerBtn("Отмена", 172, function() cleanup() end)
+
+        dim.MouseButton1Click:Connect(function() cleanup() end)
+
+        UI.BindModal = gui
+        UI.BindModalClose = cleanup
+        gui.Parent = parentGui
+
+        local UIS = game:GetService("UserInputService")
+        conn = UIS.InputBegan:Connect(function(input)
+            if closed or UI.Destroyed or UI.BindModal ~= gui then return end
+            local ut = input.UserInputType
+            if ut == Enum.UserInputType.Keyboard then
+                if input.KeyCode == Enum.KeyCode.Escape then
+                    cleanup()
+                    return
+                end
+                local name = input.KeyCode and input.KeyCode.Name or nil
+                if name and name ~= "" and name ~= "Unknown" then choose(name) end
+            elseif ut == Enum.UserInputType.MouseButton3
+                or ut == Enum.UserInputType.MouseButton4
+                or ut == Enum.UserInputType.MouseButton5 then
+                choose(tostring(ut):match("([^%.]+)$"))
+            end
+        end)
+    end
+
+    openBindPicker = function(bindKey, title, desc)
+        buildBindModal(title, desc, bindName(Config.Binds[bindKey]), function(name)
+            setBind(bindKey, name)
+            UI.Refresh()
+        end)
+    end
+
+    local function refreshBindRow(entry)
+        local full = entry.baseTitle .. "   [" .. bindDisplay(entry.get and entry.get() or nil) .. "]"
+        local ok = false
+        if entry.el and entry.el.ButtonFrame and type(entry.el.ButtonFrame.SetTitle) == "function" then
+            ok = pcall(function() entry.el.ButtonFrame:SetTitle(full) end)
+        end
+        if not ok and entry.el and type(entry.el.SetTitle) == "function" then
+            pcall(function() entry.el:SetTitle(full) end)
+        end
+    end
+
     local function addKeybind(parent, title, desc, bindKey)
-        local el = safe(parent, "Keybind", {
-            Title = title,
+        local entry
+        local el = safe(parent, "Button", {
+            Title = title .. "   [" .. bindDisplay(Config.Binds[bindKey]) .. "]",
             Desc = desc,
-            Value = bindName(Config.Binds[bindKey]),
-            Callback = function(v) setBind(bindKey, v) end,
+            Icon = "keyboard",
+            IconAlign = "Right",
+            Justify = "Center",
+            Callback = function()
+                if UI.Destroyed then return end
+                openBindPicker(bindKey, title, desc)
+            end,
         })
         if el then
-            table.insert(UI.Keybinds, {
-                el = el,
-                get = function() return bindName(Config.Binds[bindKey]) end,
-                set = function(v) setBind(bindKey, v) end,
-            })
-            -- WindUI меняет el.Value при выборе клавиши, но не зовёт Callback —
-            -- ловим изменение значения и сохраняем бинд в Config.Binds.
-            task.spawn(function()
-                local last = el.Value
-                while not UI.Destroyed do
-                    task.wait(0.1)
-                    if UI.Destroyed then break end
-                    local cur = el.Value
-                    if cur ~= last then
-                        last = cur
-                        if cur ~= bindName(Config.Binds[bindKey]) then
-                            setBind(bindKey, cur)
-                        end
-                    end
+            entry = {
+                el = el, baseTitle = title, bindKey = bindKey, hover = false,
+                get = function() return Config.Binds[bindKey] end,
+                set = function(v)
+                    setBind(bindKey, v)
+                    refreshBindRow(entry)
+                end,
+            }
+            entry.refresh = function() refreshBindRow(entry) end
+            table.insert(UI.Keybinds, entry)
+            pcall(function()
+                local main = el.ButtonFrame and el.ButtonFrame.UIElements and el.ButtonFrame.UIElements.Main
+                if main then
+                    main.MouseEnter:Connect(function() entry.hover = true end)
+                    main.MouseLeave:Connect(function() entry.hover = false end)
                 end
             end)
         end
@@ -462,26 +686,16 @@ function UI.init(ctx)
         return el
     end
 
-    -- Дополнительные кнопки мыши (колесо/боковые): WindUI их не ловит при
-    -- выборе бинда, поэтому перехватываем сами, пока бинд в режиме выбора.
+    -- Наведение на строку бинда + СКМ (колесо) открывает окно назначения.
     do
-        local extraMouse = {}
-        for _, n in ipairs({ "MouseButton3", "MouseButton4", "MouseButton5" }) do
-            local okE, item = pcall(function() return Enum.UserInputType[n] end)
-            if okE and item then extraMouse[item] = n end
-        end
         local UIS = game:GetService("UserInputService")
         UIS.InputBegan:Connect(function(input)
-            local name = extraMouse[input.UserInputType]
-            if not name then return end
+            if UI.Destroyed or UI.BindModal then return end
+            if input.UserInputType ~= Enum.UserInputType.MouseButton3 then return end
             for _, k in ipairs(UI.Keybinds or {}) do
-                local el = k.el
-                if el and el.Picking then
-                    if k.set then k.set(name) end
-                    pcall(function()
-                        el:Set(name)
-                        el.Picking = false
-                    end)
+                if k.hover and k.el then
+                    openBindPicker(k.bindKey, k.baseTitle, "Наведение + СКМ")
+                    break
                 end
             end
         end)
@@ -542,32 +756,61 @@ function UI.init(ctx)
 
     addToggle(espTab, "ESP включён", "Показывать игроков на экране",
         function() return Config.ESP.Enabled end, espSetter("Enabled"))
-    addToggle(espTab, "Рамка", "Бокс вокруг игрока",
+
+    local espBoxSec = espTab:Section({
+        Title = "Боксы",
+        Desc = "Рамка, уголки, заливка, скругление, цвет и Glow",
+        Icon = "layers",
+        Opened = false,
+    })
+
+    addToggle(espBoxSec, "Рамка", "Бокс вокруг игрока",
         function() return Config.ESP.Box end, espSetter("Box"))
-    addToggle(espTab, "Уголки", "Рамка только из углов",
+    addToggle(espBoxSec, "Уголки", "Рамка только из углов",
         function() return Config.ESP.CornerBox end, espSetter("CornerBox"))
-    addToggle(espTab, "Заливка", "Полупрозрачная заливка бокса",
+    addToggle(espBoxSec, "Заливка", "Полупрозрачная заливка бокса",
         function() return Config.ESP.Fill end, espSetter("Fill"))
-    addToggle(espTab, "Chams", "Подсветка модели игрока",
-        function() return Config.ESP.Chams end, espSetter("Chams"))
-    addToggle(espTab, "Скелет", "Линии по костям игрока",
-        function() return Config.ESP.Skeleton end, espSetter("Skeleton"))
-    addToggle(espTab, "Линии", "Линия от центра экрана к игроку",
-        function() return Config.ESP.Tracer end, espSetter("Tracer"))
-    addToggle(espTab, "Ники", "Имя игрока над головой",
+    addToggle(espBoxSec, "Скруглённые углы", "Скруглять углы рамки и заливки",
+        function() return Config.ESP.Rounded end, espSetter("Rounded"))
+
+    addSlider(espBoxSec, function() return Config.ESP.CornerRadius or 8 end, {
+        Title = "Радиус скругления",
+        Desc = "Насколько скруглены углы бокса",
+        Step = 1,
+        Value = { Min = 0, Max = 24, Default = Config.ESP.CornerRadius or 8 },
+        Icons = { From = "circle", To = "circle" },
+        Callback = function(v)
+            Config.ESP.CornerRadius = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
+
+    addColorpicker(espBoxSec, "Цвет боксов", "Цвет рамки, уголков, заливки и круга",
+        function() return Config.ESP.BoxColor end,
+        function(c)
+            Config.ESP.BoxColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    local espInfoSec = espTab:Section({
+        Title = "Информация",
+        Desc = "Ники, здоровье, дистанция, текст и фильтры",
+        Icon = "user",
+        Opened = false,
+    })
+
+    addToggle(espInfoSec, "Ники", "Имя игрока над головой",
         function() return Config.ESP.Name end, espSetter("Name"))
-    addToggle(espTab, "ХП", "Полоска здоровья рядом с игроком",
+    addToggle(espInfoSec, "ХП", "Полоска здоровья рядом с игроком",
         function() return Config.ESP.Health end, espSetter("Health"))
-    addToggle(espTab, "Дистанция", "Расстояние до игрока в метрах",
+    addToggle(espInfoSec, "Дистанция", "Расстояние до игрока в метрах",
         function() return Config.ESP.Distance end, espSetter("Distance"))
-    addToggle(espTab, "Круг на голове", "Кружок вокруг головы игрока",
+    addToggle(espInfoSec, "Круг на голове", "Кружок вокруг головы игрока",
         function() return Config.ESP.HeadCircle end, espSetter("HeadCircle"))
-    addToggle(espTab, "Игнорировать союзников", "Не показывать игроков своей команды",
+    addToggle(espInfoSec, "Игнорировать союзников", "Не показывать игроков своей команды",
         function() return Config.ESP.TeamCheck end, espSetter("TeamCheck"))
 
-    group(espTab, "Размеры и видимость")
-
-    addSlider(espTab, function() return Config.ESP.MaxDistance end, {
+    addSlider(espInfoSec, function() return Config.ESP.MaxDistance end, {
         Title = "Макс. дистанция",
         Desc = "0 — без ограничения (метры)",
         Step = 50,
@@ -579,7 +822,7 @@ function UI.init(ctx)
         end,
     })
 
-    addSlider(espTab, function() return Config.ESP.TextSize end, {
+    addSlider(espInfoSec, function() return Config.ESP.TextSize end, {
         Title = "Размер текста",
         Desc = "Размер ников и дистанции",
         Step = 1,
@@ -591,19 +834,64 @@ function UI.init(ctx)
         end,
     })
 
-    addSlider(espTab, function() return Config.ESP.Transparency end, {
-        Title = "Видимость",
-        Desc = "1 — полностью, 0.1 — едва заметно",
-        Step = 0.05,
-        Value = { Min = 0.1, Max = 1, Default = Config.ESP.Transparency },
-        Icons = { From = "eye", To = "eye" },
-        Callback = function(v)
-            Config.ESP.Transparency = v
+    addColorpicker(espInfoSec, "Цвет текста", "Цвет ников и дистанции",
+        function() return Config.ESP.TextColor end,
+        function(c)
+            Config.ESP.TextColor = c
             if ctx.onESPChanged then ctx.onESPChanged() end
-        end,
+        end)
+
+    addColorpicker(espInfoSec, "Цвет ХП", "Цвет полоски здоровья",
+        function() return Config.ESP.HealthColor end,
+        function(c)
+            Config.ESP.HealthColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    local espSkelSec = espTab:Section({
+        Title = "Скелет и линии",
+        Desc = "Кости игрока, линия до цели и их цвета",
+        Icon = "move",
+        Opened = false,
     })
 
-    addSlider(espTab, function() return Config.ESP.ChamsTransparency end, {
+    addToggle(espSkelSec, "Скелет", "Линии по костям игрока",
+        function() return Config.ESP.Skeleton end, espSetter("Skeleton"))
+    addToggle(espSkelSec, "Линии", "Линия от центра экрана к игроку",
+        function() return Config.ESP.Tracer end, espSetter("Tracer"))
+
+    addColorpicker(espSkelSec, "Цвет скелета", "Цвет костей игрока",
+        function() return Config.ESP.SkelColor end,
+        function(c)
+            Config.ESP.SkelColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    addColorpicker(espSkelSec, "Цвет линий", "Цвет линии до игрока",
+        function() return Config.ESP.TracerColor end,
+        function(c)
+            Config.ESP.TracerColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    local espChamsSec = espTab:Section({
+        Title = "Chams",
+        Desc = "Подсветка модели игрока и прозрачность",
+        Icon = "palette",
+        Opened = false,
+    })
+
+    addToggle(espChamsSec, "Chams", "Подсветка модели игрока",
+        function() return Config.ESP.Chams end, espSetter("Chams"))
+
+    addColorpicker(espChamsSec, "Цвет Chams", "Цвет подсветки модели",
+        function() return Config.ESP.ChamsColor end,
+        function(c)
+            Config.ESP.ChamsColor = c
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end)
+
+    addSlider(espChamsSec, function() return Config.ESP.ChamsTransparency end, {
         Title = "Прозрачность Chams",
         Desc = "0 — плотная заливка, 1 — прозрачная",
         Step = 0.05,
@@ -615,35 +903,66 @@ function UI.init(ctx)
         end,
     })
 
-    group(espTab, "Цвета")
+    local espStyleSec = espTab:Section({
+        Title = "Стиль и Glow",
+        Desc = "Свечение, RGB-радуга, прозрачность и общая видимость",
+        Icon = "sparkles",
+        Opened = false,
+    })
 
-    addColorpicker(espTab, "Цвет рамки", "Цвет бокса, уголков, заливки и круга",
-        function() return Config.ESP.BoxColor end,
-        function(c)
-            Config.ESP.BoxColor = c
-            if ctx.onESPChanged then ctx.onESPChanged() end
-        end)
+    addToggle(espStyleSec, "Glow (свечение)", "Мягкое свечение вокруг рамок, линий и кругов",
+        function() return Config.ESP.Glow end, espSetter("Glow"))
 
-    addColorpicker(espTab, "Цвет Chams", "Цвет подсветки модели",
-        function() return Config.ESP.ChamsColor end,
-        function(c)
-            Config.ESP.ChamsColor = c
+    addSlider(espStyleSec, function() return Config.ESP.GlowSize or 4 end, {
+        Title = "Сила свечения",
+        Desc = "Толщина ореола вокруг элементов",
+        Step = 1,
+        Value = { Min = 1, Max = 12, Default = Config.ESP.GlowSize or 4 },
+        Icons = { From = "sparkles", To = "sparkles" },
+        Callback = function(v)
+            Config.ESP.GlowSize = v
             if ctx.onESPChanged then ctx.onESPChanged() end
-        end)
+        end,
+    })
 
-    addColorpicker(espTab, "Цвет линий", "Цвет линии до игрока",
-        function() return Config.ESP.TracerColor end,
-        function(c)
-            Config.ESP.TracerColor = c
+    addSlider(espStyleSec, function() return Config.ESP.GlowTransparency or 0.65 end, {
+        Title = "Прозрачность Glow",
+        Desc = "0 — яркий ореол, 1 — исчезает",
+        Step = 0.05,
+        Value = { Min = 0, Max = 1, Default = Config.ESP.GlowTransparency or 0.65 },
+        Icons = { From = "eye", To = "eye" },
+        Callback = function(v)
+            Config.ESP.GlowTransparency = v
             if ctx.onESPChanged then ctx.onESPChanged() end
-        end)
+        end,
+    })
 
-    addColorpicker(espTab, "Цвет скелета", "Цвет костей игрока",
-        function() return Config.ESP.SkelColor end,
-        function(c)
-            Config.ESP.SkelColor = c
+    addToggle(espStyleSec, "RGB-радуга", "Плавно менять цвет всех элементов",
+        function() return Config.ESP.Rainbow end, espSetter("Rainbow"))
+
+    addSlider(espStyleSec, function() return Config.ESP.RainbowSpeed or 0.5 end, {
+        Title = "Скорость радуги",
+        Desc = "Как быстро переливаются цвета",
+        Step = 0.1,
+        Value = { Min = 0.1, Max = 3, Default = Config.ESP.RainbowSpeed or 0.5 },
+        Icons = { From = "gauge", To = "gauge" },
+        Callback = function(v)
+            Config.ESP.RainbowSpeed = v
             if ctx.onESPChanged then ctx.onESPChanged() end
-        end)
+        end,
+    })
+
+    addSlider(espStyleSec, function() return Config.ESP.Transparency end, {
+        Title = "Видимость",
+        Desc = "1 — полностью, 0.1 — едва заметно",
+        Step = 0.05,
+        Value = { Min = 0.1, Max = 1, Default = Config.ESP.Transparency },
+        Icons = { From = "eye", To = "eye" },
+        Callback = function(v)
+            Config.ESP.Transparency = v
+            if ctx.onESPChanged then ctx.onESPChanged() end
+        end,
+    })
 
     ------------------------------------------------------------------ Aimbot
     local aimTab = Window:Tab({
@@ -699,33 +1018,35 @@ function UI.init(ctx)
     addToggle(aimTab, "Aimbot включён", "Наводиться на цель при активации",
         function() return Config.Aim.Enabled end, aimSetter("Enabled"))
 
-    addKeybind(aimTab, "Бинд Aimbot", "Клавиша включения и выключения Aimbot", "Aimbot")
-    addKeybind(aimTab, "Кнопка работы", "Активация наведения (по умолчанию ПКМ) — можно ПКМ/ЛКМ/колесо/боковые кнопки мыши", "AimbotActivation")
+    local aimNavSec = aimTab:Section({
+        Title = "Наведение",
+        Desc = "Клавиши, FOV, плавность, упреждение и выбор цели",
+        Icon = "crosshair",
+        Opened = false,
+    })
 
-    addToggle(aimTab, "Целиться в голову", "Включено — голова, выключено — корпус",
+    addKeybind(aimNavSec, "Бинд Aimbot", "Переключение Aimbot. Наведи и нажми СКМ, чтобы переназначить", "Aimbot")
+    addKeybind(aimNavSec, "Кнопка работы", "Активация наведения (по умолчанию ПКМ). Наведи и нажми СКМ либо кликни — откроется окно с ЛКМ/ПКМ/СКМ/MB4/MB5", "AimbotActivation")
+
+    addToggle(aimNavSec, "Целиться в голову", "Включено — голова, выключено — корпус",
         function() return Config.Aim.TargetPart == "Head" end,
         function(v)
             Config.Aim.TargetPart = v and "Head" or "HumanoidRootPart"
             if ctx.onAimChanged then ctx.onAimChanged() end
         end)
 
-    addToggle(aimTab, "Круг FOV", "Показывать радиус поиска цели на экране",
-        function() return Config.Aim.ShowFOV end, aimSetter("ShowFOV"))
-
-    group(aimTab, "Наведение")
-
-    addToggle(aimTab, "Игнорировать союзников", "Не наводиться на игроков своей команды",
+    addToggle(aimNavSec, "Игнорировать союзников", "Не наводиться на игроков своей команды",
         function() return Config.Aim.TeamCheck end, aimSetter("TeamCheck"))
-    addToggle(aimTab, "Только видимые", "Не целиться в игроков за стенами",
+    addToggle(aimNavSec, "Только видимые", "Не целиться в игроков за стенами",
         function() return Config.Aim.VisibleOnly end, aimSetter("VisibleOnly"))
-    addToggle(aimTab, "Режим Toggle", "Переключение вместо удержания кнопки",
+    addToggle(aimNavSec, "Режим Toggle", "Переключение вместо удержания кнопки",
         function() return Config.Aim.Activation == "Toggle" end,
         function(v)
             Config.Aim.Activation = v and "Toggle" or "Hold"
             if ctx.onAimChanged then ctx.onAimChanged() end
         end)
 
-    addSlider(aimTab, function() return Config.Aim.FOV end, {
+    addSlider(aimNavSec, function() return Config.Aim.FOV end, {
         Title = "FOV",
         Desc = "Радиус поиска цели",
         Step = 5,
@@ -737,7 +1058,7 @@ function UI.init(ctx)
         end,
     })
 
-    addSlider(aimTab, function() return Config.Aim.Smoothness end, {
+    addSlider(aimNavSec, function() return Config.Aim.Smoothness end, {
         Title = "Smoothness",
         Desc = "Плавность наведения: 1 — мгновенно",
         Step = 0.05,
@@ -749,7 +1070,7 @@ function UI.init(ctx)
         end,
     })
 
-    addSlider(aimTab, function() return Config.Aim.Prediction end, {
+    addSlider(aimNavSec, function() return Config.Aim.Prediction end, {
         Title = "Prediction",
         Desc = "Упреждение по скорости цели",
         Step = 0.01,
@@ -761,7 +1082,7 @@ function UI.init(ctx)
         end,
     })
 
-    addSlider(aimTab, function() return Config.Aim.MaxDistance end, {
+    addSlider(aimNavSec, function() return Config.Aim.MaxDistance end, {
         Title = "Макс. дистанция",
         Desc = "0 — без ограничения (метры)",
         Step = 10,
@@ -773,19 +1094,65 @@ function UI.init(ctx)
         end,
     })
 
-    addColorpicker(aimTab, "Цвет круга FOV", "Цвет радиуса поиска цели",
-        function() return Config.Aim.FOVColor end,
-        function(c)
-            Config.Aim.FOVColor = c
+    local aimFocusSec = aimTab:Section({
+        Title = "Фокус цели",
+        Desc = "Удерживает выбранную цель, даже если она вышла из круга FOV",
+        Icon = "target",
+        Opened = false,
+    })
+
+    addToggle(aimFocusSec, "Фокус цели", "Держать захваченную цель, пока она жива и не скрыта, даже вне FOV",
+        function() return Config.Aim.Focus end, aimSetter("Focus"))
+
+    local aimTrigSec = aimTab:Section({
+        Title = "TriggerBot",
+        Desc = "Автоматический клик, когда цель попадает в маленький FOV",
+        Icon = "zap",
+        Opened = false,
+    })
+
+    addToggle(aimTrigSec, "TriggerBot", "Сам кликает при появлении цели в Trigger FOV",
+        function() return Config.Aim.TriggerBot end, aimSetter("TriggerBot"))
+
+    addSlider(aimTrigSec, function() return Config.Aim.TriggerFOV or 24 end, {
+        Title = "Trigger FOV",
+        Desc = "Радиус, в котором TriggerBot нажимает клик",
+        Step = 2,
+        Value = { Min = 4, Max = 200, Default = Config.Aim.TriggerFOV or 24 },
+        Icons = { From = "crosshair", To = "crosshair" },
+        Callback = function(v)
+            Config.Aim.TriggerFOV = v
             if ctx.onAimChanged then ctx.onAimChanged() end
-        end)
+        end,
+    })
 
-    group(aimTab, "Круг FOV")
+    addSlider(aimTrigSec, function() return Config.Aim.TriggerDelay or 0.1 end, {
+        Title = "Задержка клика",
+        Desc = "Пауза между автоматическими кликами",
+        Step = 0.01,
+        Value = { Min = 0.01, Max = 0.5, Default = Config.Aim.TriggerDelay or 0.1 },
+        Icons = { From = "clock", To = "clock" },
+        Callback = function(v)
+            Config.Aim.TriggerDelay = v
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end,
+    })
 
-    addToggle(aimTab, "Круг FOV всегда", "Показывать круг даже без активации",
+    local aimFovSec = aimTab:Section({
+        Title = "Круг FOV",
+        Desc = "Показ круга, 360°, толщина, прозрачность и цвет",
+        Icon = "focus",
+        Opened = false,
+    })
+
+    addToggle(aimFovSec, "Круг FOV", "Показывать радиус поиска цели на экране",
+        function() return Config.Aim.ShowFOV end, aimSetter("ShowFOV"))
+    addToggle(aimFovSec, "Круг FOV всегда", "Показывать круг даже без активации",
         function() return Config.Aim.FOVAlways end, aimSetter("FOVAlways"))
+    addToggle(aimFovSec, "FOV 360°", "Искать цель по всему экрану, круг FOV на весь обзор",
+        function() return Config.Aim.FOV360 end, aimSetter("FOV360"))
 
-    addSlider(aimTab, function() return Config.Aim.FOVThickness or 1 end, {
+    addSlider(aimFovSec, function() return Config.Aim.FOVThickness or 1 end, {
         Title = "Толщина круга",
         Desc = "Толщина линии круга FOV",
         Step = 1,
@@ -797,7 +1164,7 @@ function UI.init(ctx)
         end,
     })
 
-    addSlider(aimTab, function() return Config.Aim.FOVTransparency or 0.5 end, {
+    addSlider(aimFovSec, function() return Config.Aim.FOVTransparency or 0.5 end, {
         Title = "Прозрачность круга",
         Desc = "0 — сплошной, 1 — невидимый",
         Step = 0.05,
@@ -809,7 +1176,13 @@ function UI.init(ctx)
         end,
     })
 
-    ------------------------------------------------------------------ Движение
+    addColorpicker(aimFovSec, "Цвет круга FOV", "Цвет радиуса поиска цели",
+        function() return Config.Aim.FOVColor end,
+        function(c)
+            Config.Aim.FOVColor = c
+            if ctx.onAimChanged then ctx.onAimChanged() end
+        end)
+
     local moveTab = Window:Tab({
         Title = "Движение",
         Desc = "Скорость, прыжок, полёт",
@@ -1323,6 +1696,18 @@ function UI.init(ctx)
 
     group(settingsTab, "Оформление")
 
+    addToggle(settingsTab, "Target ESP HUD", "Карточка цели: ник, юзернейм, HP и аватар",
+        function() return Config.UI.TargetHud ~= false end,
+        function(v)
+            Config.UI.TargetHud = v
+        end)
+
+    addToggle(settingsTab, "Список биндов (HUD)", "Активные функции и их клавиши слева снизу",
+        function() return Config.UI.KeybindsHud ~= false end,
+        function(v)
+            Config.UI.KeybindsHud = v
+        end)
+
     addToggle(settingsTab, "Светлая тема", "Белое меню вместо чёрного",
         function() return Config.UI.Theme == "Paper" end,
         function(v)
@@ -1382,10 +1767,7 @@ function UI.Refresh()
         end
     end
     for _, k in ipairs(UI.Keybinds or {}) do
-        local val = k.get()
-        if type(val) == "string" then
-            pcall(function() k.el:Set(val) end)
-        end
+        if k.refresh then pcall(k.refresh) end
     end
     for _, cp in ipairs(UI.Colorpickers or {}) do
         local val = cp.get()
@@ -1424,6 +1806,12 @@ end
 
 function UI.Destroy()
     if UI.Destroyed then return end
+    if type(UI.BindModalClose) == "function" then
+        local fn = UI.BindModalClose
+        UI.BindModalClose = nil
+        pcall(fn)
+    end
+    UI.BindModal = nil
     UI.Destroyed = true
     UI.Visible = false
     UI.Toggles = {}

@@ -92,6 +92,7 @@ local Movement = loadModule("movement")
 local Draw     = loadModule("draw")
 local UI       = loadModule("ui")
 local Configs  = loadModule("configs")
+local HUD      = loadModule("hud")
 
 -- Система конфигов: запоминаем схему и подтягиваем последний конфиг до запуска модулей
 if Configs then
@@ -135,11 +136,23 @@ unload = function()
     pcall(function() ESP.clear(Config.ESP) end)
     if Movement and Movement.stop then pcall(Movement.stop) end
     if Misc and Misc.stop then pcall(Misc.stop) end
+    if HUD and HUD.stop then pcall(HUD.stop) end
     if UI and UI.Destroy then pcall(UI.Destroy) end
 
     if GENV.Zenith and GENV.Zenith.Unload == unload then
         GENV.Zenith = nil
     end
+end
+
+-- Автосохранение последнего конфига, пока скрипт запущен (если включено)
+if Configs then
+    task.spawn(function()
+        while not unloaded do
+            task.wait(20)
+            if unloaded then break end
+            pcall(Configs.autoSave)
+        end
+    end)
 end
 
 ------------------------------------------------------------------------------
@@ -227,6 +240,14 @@ if Configs then
     end
 end
 
+if HUD and HUD.start then
+    pcall(HUD.start, {
+        Config = Config,
+        Aimbot = Aimbot,
+        Utils  = Utils,
+    })
+end
+
 ------------------------------------------------------------------------------
 -- Меню
 ------------------------------------------------------------------------------
@@ -286,8 +307,7 @@ end
 
 connect(UserInputService.InputBegan, function(input, gameProcessed)
     if unloaded then return end
-    -- Клики мыши обрабатываем даже при gameProcessed: в шутерах ПКМ занята
-    -- прицеливанием/камерой, и раньше аимбот из-за этого вообще не включался.
+    if UI and UI.BindModal then return end
     local isMouse = tostring(input.UserInputType):match("MouseButton") ~= nil
     if gameProcessed and not isMouse then return end
 
@@ -326,6 +346,7 @@ GENV.Zenith = {
     Utils    = Utils,
     UI       = UI,
     Configs  = Configs,
+    HUD      = HUD,
     applyESP = applyESP,
     applyExtras = applyExtras,
     Unload   = unload,

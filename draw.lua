@@ -56,6 +56,7 @@ local function newGuiObject(class)
 
     local kind = tostring(class)
     local node, stroke
+    local glow, glowStroke, glowCorner, corner
     local destroyed = false
     local state = { Visible = false }
 
@@ -64,9 +65,10 @@ local function newGuiObject(class)
         node.BorderSizePixel = 0
         node.BackgroundTransparency = 1
         node.Visible = false
+        node.ZIndex = 2
         if kind == "Circle" then
             node.AnchorPoint = Vector2.new(0.5, 0.5)
-            local corner = Instance.new("UICorner")
+            corner = Instance.new("UICorner")
             corner.CornerRadius = UDim.new(1, 0)
             corner.Parent = node
         end
@@ -80,6 +82,7 @@ local function newGuiObject(class)
         node.BorderSizePixel = 0
         node.AnchorPoint = Vector2.new(0.5, 0.5)
         node.Visible = false
+        node.ZIndex = 2
         node.Parent = parent
     elseif kind == "Text" then
         node = Instance.new("TextLabel")
@@ -105,6 +108,91 @@ local function newGuiObject(class)
 
     nodeCount = nodeCount + 1
 
+    local function ensureGlow()
+        if glow then return end
+        glow = Instance.new("Frame")
+        glow.Name = "ZenithGlow"
+        glow.BorderSizePixel = 0
+        glow.BackgroundTransparency = 1
+        glow.ZIndex = 1
+        glow.Visible = false
+        if kind == "Circle" or kind == "Line" then
+            glow.AnchorPoint = Vector2.new(0.5, 0.5)
+        end
+        if kind == "Square" or kind == "Circle" then
+            glowStroke = Instance.new("UIStroke")
+            glowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+            glowStroke.Parent = glow
+        end
+        glow.Parent = parent
+    end
+
+    local function applyRadius(radius)
+        if kind ~= "Square" then return end
+        if radius and radius > 0 then
+            if not corner then
+                corner = Instance.new("UICorner")
+                corner.Parent = node
+            end
+            corner.CornerRadius = UDim.new(0, radius)
+            if glow then
+                if not glowCorner then
+                    glowCorner = Instance.new("UICorner")
+                    glowCorner.Parent = glow
+                end
+                glowCorner.CornerRadius = UDim.new(0, radius)
+            end
+        elseif corner then
+            corner.CornerRadius = UDim.new(0, 0)
+            if glowCorner then glowCorner.CornerRadius = UDim.new(0, 0) end
+        end
+    end
+
+    local function applyGlow(col, glowTr, pad)
+        local useGlow = state.Visible and state.Glow and true or false
+        if not useGlow then
+            if glow then glow.Visible = false end
+            return
+        end
+        ensureGlow()
+        if kind == "Square" then
+            local pos = state.Position or Vector2.zero
+            local size = state.Size or Vector2.zero
+            glow.Position = UDim2.fromOffset(pos.X - pad, pos.Y - pad)
+            glow.Size = UDim2.fromOffset(math.max(size.X, 0) + pad * 2, math.max(size.Y, 0) + pad * 2)
+            glowStroke.Color = col
+            glowStroke.Transparency = glowTr
+            glowStroke.Thickness = math.max(pad, 1)
+            glow.Visible = true
+            applyRadius(state.Radius)
+        elseif kind == "Circle" then
+            local pos = state.Position or Vector2.zero
+            local r = math.max(state.Radius or 0, 0)
+            glow.Position = UDim2.fromOffset(pos.X, pos.Y)
+            glow.Size = UDim2.fromOffset(r * 2 + pad * 2, r * 2 + pad * 2)
+            if not glowCorner then
+                glowCorner = Instance.new("UICorner")
+                glowCorner.CornerRadius = UDim.new(1, 0)
+                glowCorner.Parent = glow
+            end
+            glowStroke.Color = col
+            glowStroke.Transparency = glowTr
+            glowStroke.Thickness = math.max(pad, 1)
+            glow.Visible = true
+        elseif kind == "Line" then
+            local from = state.From or Vector2.zero
+            local to = state.To or Vector2.zero
+            local dx, dy = to.X - from.X, to.Y - from.Y
+            local len = math.sqrt(dx * dx + dy * dy)
+            glow.Position = UDim2.new(0, (from.X + to.X) / 2, 0, (from.Y + to.Y) / 2)
+            glow.Size = UDim2.fromOffset(math.max(len, 0.1) + pad, math.max(state.Thickness or 1, 1) + pad * 2)
+            glow.Rotation = math.deg(math.atan2(dy, dx))
+            glow.BackgroundColor3 = col
+            glow.BackgroundTransparency = glowTr
+            glow.Visible = true
+        end
+    end
+
     local function apply()
         if destroyed or node == nil then return end
         local vis = state.Visible and true or false
@@ -127,6 +215,7 @@ local function newGuiObject(class)
                 stroke.Transparency = tr
                 stroke.Thickness = math.max(state.Thickness or 1, 1)
             end
+            applyRadius(state.Radius)
         elseif kind == "Line" then
             local from = state.From or Vector2.zero
             local to = state.To or Vector2.zero
@@ -168,12 +257,21 @@ local function newGuiObject(class)
             node.TextStrokeColor3 = state.OutlineColor or Color3.new(0, 0, 0)
             node.Visible = vis and text ~= ""
         end
+
+        local pad = math.max(tonumber(state.GlowSize) or 4, 1)
+        local glowTr = state.GlowTransparency or 0.65
+        applyGlow(col, glowTr, pad)
     end
 
     local function remove()
         if destroyed then return end
         destroyed = true
         state.Visible = false
+        if glow ~= nil then
+            pcall(function() glow.Visible = false end)
+            pcall(function() glow:Destroy() end)
+            glow = nil
+        end
         if node ~= nil then
             pcall(function() node.Visible = false end)
             pcall(function() node:Destroy() end)

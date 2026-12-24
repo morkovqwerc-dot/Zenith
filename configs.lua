@@ -168,7 +168,14 @@ local function mergeSection(target, source, defaults)
             elseif typeof(dv) == "Color3" and typeof(sv) == "Color3" then
                 target[k] = sv
             elseif type(dv) == type(sv) then
-                target[k] = sv
+                -- числа: защита от NaN/inf из повреждённых конфигов
+                if type(sv) == "number" then
+                    if sv == sv and sv ~= math.huge and sv ~= -math.huge then
+                        target[k] = sv
+                    end
+                else
+                    target[k] = sv
+                end
             end
         end
     end
@@ -215,13 +222,19 @@ end
 
 local function applyData(data)
     local Config = Configs.Config
+    -- Сначала сбрасываем каждую секцию к актуальным дефолтам текущей версии:
+    -- новые функции получают значения по умолчанию, а удалённые исчезают,
+    -- даже если их не было в старом сохранённом конфиге.
     for _, sec in ipairs({ "UI", "ESP", "Aim", "Extras" }) do
-        if data[sec] ~= nil and Configs.Defaults[sec] ~= nil then
-            Config[sec] = Config[sec] or {}
-            mergeSection(Config[sec], data[sec], Configs.Defaults[sec])
+        if Configs.Defaults[sec] ~= nil then
+            Config[sec] = deepCopy(Configs.Defaults[sec])
+            if type(data[sec]) == "table" then
+                mergeSection(Config[sec], data[sec], Configs.Defaults[sec])
+            end
         end
     end
-    if data.Binds ~= nil then
+    Config.Binds = deepCopy(Configs.Defaults.Binds or {})
+    if type(data.Binds) == "table" then
         applyBinds(data)
     end
 end
@@ -232,7 +245,7 @@ function Configs.init(Config)
     Configs.Defaults = deepCopy(Config)
     Config.Configs = Config.Configs or {}
     if Config.Configs.AutoLoad == nil then Config.Configs.AutoLoad = true end
-    if Config.Configs.AutoSave == nil then Config.Configs.AutoSave = false end
+    if Config.Configs.AutoSave == nil then Config.Configs.AutoSave = true end
     if type(Config.Configs.Last) ~= "string" then Config.Configs.Last = "" end
 
     Configs.FS = type(writefile) == "function"
